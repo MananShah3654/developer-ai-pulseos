@@ -1,9 +1,14 @@
 /**
  * @pulseos/domain
  *
- * Pure domain entities, value objects, and state transitions. No I/O, no framework imports.
- *
- * Intentionally empty in Milestone 0 — this package exists to fix the
- * architectural boundary before any code depends on it.
+ * Pure domain entities, value objects, and state transitions.
+ * No I/O, no framework imports, no Firestore.
  */
-export {};
+
+export * from './invitation';
+export * from './membership';
+export * from './organization';
+export * from './role';
+export * from './tenant-context';
+export * from './user';
+export * from './validation';
