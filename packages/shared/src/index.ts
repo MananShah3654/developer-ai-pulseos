@@ -2,11 +2,9 @@
  * @pulseos/shared
  *
  * Cross-cutting primitives with no dependencies of their own.
- *
- * Milestone 0 keeps this deliberately tiny: it exists so that one real
- * cross-package import exercises workspace resolution, typecheck, test,
- * and build end to end.
  */
+
+export * from './errors';
 
 export const APP_NAME = 'PulseOS';
 export const SERVICE_NAME = 'pulseos-web';
