@@ -1,0 +1,2717 @@
+# PulseOS --- Claude Code Architecture & Build Specification
+
+> Working name: **PulseOS**
+>
+> Purpose: Build an **agentic AI company execution platform** that
+> connects work, people, meetings, documents, Jira, GitHub, QA, and
+> eventually Sales/Marketing into one role-aware system.
+>
+> Primary UX principle: **A full dashboard/application with the
+> simplicity of WhatsApp.**
+>
+> Primary AI principle: **Observe → Understand → Plan → Ask for approval
+> when needed → Execute → Verify → Monitor → Follow up.**
+
+------------------------------------------------------------------------
+
+## 0. Instructions for Claude Code
+
+You are acting as the principal architect and senior implementation
+agent for this repository.
+
+Before changing code:
+
+1.  Inspect the entire repository.
+2.  Read this file completely.
+3.  Identify what already exists.
+4.  Preserve working code.
+5.  Create a short implementation plan.
+6.  Work milestone-by-milestone.
+7.  Do not attempt the entire platform in one change.
+8.  Prefer a working vertical slice over broad unfinished functionality.
+9.  Run typecheck, lint, tests, and build after meaningful changes.
+10. Never fake a production integration. Use a clearly labeled mock/demo
+    adapter when credentials are unavailable.
+11. Never expose secrets to the browser or LLM.
+12. Never let the LLM bypass authorization.
+13. All tenant-scoped reads/writes must be verified server-side.
+14. Important external writes must pass through the action policy and
+    approval layer.
+15. Keep `/docs` updated as architecture changes.
+
+When asked to implement a feature, first identify:
+
+-   affected domain entities
+-   permission requirements
+-   APIs/tools required
+-   event(s) emitted
+-   audit requirements
+-   UI states
+-   failure states
+-   tests
+
+------------------------------------------------------------------------
+
+# 1. Product Vision
+
+PulseOS is not another Jira clone and not a chat-only assistant.
+
+It is an **AI execution layer for a company**.
+
+Users interact through:
+
+1.  role-specific dashboards
+2.  projects/tasks/workspaces
+3.  an intelligent attention inbox
+4.  conversational AI
+5.  file/video/meeting upload
+6.  contextual action cards
+7.  integrations such as Jira and GitHub
+
+The system should answer four questions continuously:
+
+-   **What happened?**
+-   **Why does it matter?**
+-   **What should happen next?**
+-   **Who needs to act?**
+
+The product should be understandable to a person who can use WhatsApp
+even if that person does not understand Jira.
+
+------------------------------------------------------------------------
+
+# 2. MVP Roles
+
+## 2.1 Owner / Admin / CTO
+
+Needs organization-level visibility.
+
+Capabilities:
+
+-   organization health
+-   project/release health
+-   risks and blockers
+-   team workload
+-   overdue commitments
+-   decisions requiring approval
+-   AI company Q&A
+-   integration administration
+-   user/role management
+-   audit visibility
+
+Primary screen: **Command Center**.
+
+The owner should not see hundreds of raw events. AI should reduce them
+to decisions, risks, and relevant updates.
+
+------------------------------------------------------------------------
+
+## 2.2 Product Owner
+
+Capabilities:
+
+-   product requirements
+-   backlog
+-   priorities
+-   acceptance criteria
+-   feature requests
+-   customer feedback
+-   release scope
+-   requirement-to-task traceability
+-   convert meetings/documents into proposed work
+
+------------------------------------------------------------------------
+
+## 2.3 Project / Engineering Manager
+
+Capabilities:
+
+-   projects
+-   assignments
+-   dependencies
+-   deadlines
+-   blockers
+-   team workload
+-   follow-ups
+-   sprint/release risks
+-   approval of AI-proposed work
+-   delivery summaries
+
+------------------------------------------------------------------------
+
+## 2.4 Developer
+
+Primary question:
+
+> What should I work on right now?
+
+Capabilities:
+
+-   personal focus
+-   ordered work queue
+-   task context
+-   source requirement
+-   meeting evidence
+-   dependencies
+-   blockers
+-   GitHub branch/commit/PR state
+-   review requests
+-   AI teammate
+-   explain why a task is prioritized
+
+Do not use invasive monitoring or arbitrary productivity scoring.
+
+------------------------------------------------------------------------
+
+## 2.5 QA / Tester
+
+Capabilities:
+
+-   ready to test
+-   testing
+-   failed
+-   retest
+-   release readiness
+-   acceptance criteria
+-   AI-generated test suggestions
+-   bug creation
+-   screenshot/video evidence
+-   linked requirement/task/PR
+
+------------------------------------------------------------------------
+
+## 2.6 Client / Product User
+
+Architect for this role now, but keep MVP functionality limited.
+
+Future capabilities:
+
+-   submit bug/feedback
+-   upload screenshot/video
+-   track submitted requests
+-   see customer-safe status
+
+Never expose internal engineering details by default.
+
+------------------------------------------------------------------------
+
+# 3. Future Departments
+
+Architecture must support future modules without major rewrite:
+
+-   Sales
+-   Marketing
+-   Customer Success
+-   Operations
+-   HR
+
+Future example:
+
+Sales call → feature request → Product review → Jira work → GitHub → QA
+→ release → Sales automatically notified.
+
+Do **not** build full CRM or marketing automation in MVP.
+
+------------------------------------------------------------------------
+
+# 4. MVP Success Flow
+
+The MVP is successful when this works end-to-end:
+
+``` text
+Manager uploads meeting/video/PDF
+        ↓
+AI processes source
+        ↓
+Requirements / bugs / tasks / decisions / commitments extracted
+        ↓
+Existing internal work + Jira searched for duplicates
+        ↓
+AI proposes work
+        ↓
+Manager reviews / approves
+        ↓
+Jira issue created or existing issue updated
+        ↓
+Developer sees prioritized task
+        ↓
+GitHub activity automatically correlates
+        ↓
+PR state updates work context
+        ↓
+QA receives ready-to-test work
+        ↓
+Manager dashboard reflects progress/risk
+        ↓
+AI can explain the complete chain with evidence
+```
+
+This vertical slice takes priority over breadth.
+
+------------------------------------------------------------------------
+
+# 5. Technology Stack
+
+## 5.1 Frontend
+
+Use:
+
+-   Next.js App Router
+-   React
+-   TypeScript
+-   Tailwind CSS
+-   shadcn/ui
+-   Lucide icons
+-   responsive/PWA-friendly design
+
+Avoid unnecessary UI frameworks.
+
+------------------------------------------------------------------------
+
+## 5.2 Backend
+
+For MVP:
+
+-   Node.js
+-   TypeScript
+-   Next.js route handlers/server-side services
+
+Design boundaries so background workloads can later become separate
+Cloud Run services.
+
+Do not begin with unnecessary microservices.
+
+------------------------------------------------------------------------
+
+## 5.3 Google Cloud
+
+Deployment target: **Google Cloud Platform**.
+
+Use:
+
+-   Cloud Run --- web/API and workers
+-   Firestore --- MVP operational database
+-   Cloud Storage --- files, PDFs, screenshots, recordings
+-   Pub/Sub --- asynchronous events
+-   Firebase Authentication / Identity Platform --- authentication
+-   Secret Manager --- production secrets
+-   Cloud Logging / Monitoring --- infrastructure observability
+-   Artifact Registry --- Docker images
+-   Cloud Build or GitHub Actions --- CI/CD
+
+Avoid GKE for MVP.
+
+------------------------------------------------------------------------
+
+# 6. Data Architecture
+
+## 6.1 Firestore First, Migration Friendly
+
+Use Firestore for the MVP to minimize infrastructure cost.
+
+However, business logic must not directly depend on Firestore.
+
+Use repository interfaces.
+
+Example:
+
+``` ts
+export interface WorkItemRepository {
+  findById(ctx: TenantContext, id: string): Promise<WorkItem | null>;
+  listByProject(ctx: TenantContext, projectId: string): Promise<WorkItem[]>;
+  create(ctx: TenantContext, input: CreateWorkItemInput): Promise<WorkItem>;
+  update(ctx: TenantContext, id: string, input: UpdateWorkItemInput): Promise<WorkItem>;
+}
+```
+
+Implementation:
+
+``` text
+FirestoreWorkItemRepository
+```
+
+Future:
+
+``` text
+PostgresWorkItemRepository
+```
+
+Long-term production migration target:
+
+-   Cloud SQL PostgreSQL
+-   pgvector
+
+Do not add PostgreSQL or a separate vector DB until justified.
+
+------------------------------------------------------------------------
+
+# 7. Multi-Tenancy
+
+Mandatory from the first commit.
+
+Every tenant-owned entity must contain:
+
+``` ts
+organizationId: string
+```
+
+Create a server-side context:
+
+``` ts
+type TenantContext = {
+  userId: string;
+  organizationId: string;
+  membershipId: string;
+  roles: Role[];
+};
+```
+
+Rules:
+
+-   Never trust `organizationId` supplied by the browser.
+-   Resolve organization membership server-side.
+-   Validate every repository query against tenant context.
+-   Webhook integrations must map external installation/account →
+    organization.
+-   Storage paths must be tenant namespaced.
+-   Audit records must include organization ID.
+
+Suggested storage path:
+
+``` text
+organizations/{organizationId}/meetings/{meetingId}/source.mp4
+```
+
+------------------------------------------------------------------------
+
+# 8. Authentication & Membership
+
+Use Firebase Authentication / Identity Platform.
+
+Support:
+
+-   email/password
+-   Google sign-in
+-   organization invitations
+-   organization membership
+
+Core entities:
+
+``` text
+User
+Organization
+Membership
+Role
+Invitation
+```
+
+A user may eventually belong to multiple organizations.
+
+------------------------------------------------------------------------
+
+# 9. RBAC
+
+Initial roles:
+
+``` text
+OWNER
+PRODUCT_OWNER
+MANAGER
+DEVELOPER
+QA
+CLIENT
+```
+
+Implement explicit permissions rather than scattered role checks.
+
+Example permissions:
+
+``` text
+organization.read
+organization.manage
+members.read
+members.manage
+
+project.read
+project.create
+project.manage
+
+work.read
+work.create
+work.assign
+work.change_priority
+work.change_status
+
+requirement.read
+requirement.manage
+
+jira.read
+jira.write
+
+github.read
+
+meeting.upload
+meeting.read
+
+ai.query
+ai.execute
+
+approval.review
+audit.read
+```
+
+Create:
+
+``` ts
+authorize(ctx, permission, resource?)
+```
+
+The LLM must never decide whether a user is authorized.
+
+------------------------------------------------------------------------
+
+# 10. Core Domain Model
+
+Create domain entities independent from external providers.
+
+Required:
+
+``` text
+Organization
+User
+Membership
+Invitation
+Department
+Project
+ProjectMember
+
+WorkItem
+WorkItemDependency
+Requirement
+AcceptanceCriterion
+Release
+
+Meeting
+MeetingSegment
+MeetingInsight
+Commitment
+
+Document
+DocumentExtraction
+
+Integration
+IntegrationAccount
+ExternalLink
+
+JiraProjectMapping
+JiraIssueSnapshot
+
+GitHubRepository
+GitHubEvent
+PullRequestSnapshot
+
+AgentRun
+AgentStep
+AgentAction
+Approval
+AuditLog
+
+Notification
+AttentionItem
+
+UsageRecord
+```
+
+------------------------------------------------------------------------
+
+# 11. WorkItem --- Central Execution Entity
+
+Do not use JiraIssue as the main application entity.
+
+``` ts
+export type WorkItemType =
+  | "TASK"
+  | "BUG"
+  | "FEATURE"
+  | "REQUIREMENT"
+  | "EPIC"
+  | "FOLLOW_UP";
+
+export type WorkItemStatus =
+  | "BACKLOG"
+  | "TODO"
+  | "IN_PROGRESS"
+  | "BLOCKED"
+  | "IN_REVIEW"
+  | "READY_FOR_QA"
+  | "TESTING"
+  | "FAILED"
+  | "DONE"
+  | "CANCELLED";
+
+export type Priority =
+  | "LOW"
+  | "MEDIUM"
+  | "HIGH"
+  | "CRITICAL";
+
+export interface WorkItem {
+  id: string;
+  organizationId: string;
+  projectId: string;
+
+  type: WorkItemType;
+  title: string;
+  description?: string;
+
+  status: WorkItemStatus;
+  priority: Priority;
+
+  assigneeId?: string;
+  reporterId?: string;
+
+  dueAt?: string;
+
+  source?: WorkSource;
+  externalLinks: ExternalLink[];
+
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+External links may point to:
+
+-   Jira issue
+-   GitHub PR
+-   GitHub commit
+-   meeting
+-   document
+-   client feedback
+
+------------------------------------------------------------------------
+
+# 12. Requirements & Evidence
+
+A requirement should preserve its origin.
+
+``` ts
+interface Requirement {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  title: string;
+  description: string;
+  acceptanceCriteria: AcceptanceCriterion[];
+  evidence: EvidenceReference[];
+  status: string;
+}
+```
+
+Evidence:
+
+``` ts
+interface EvidenceReference {
+  sourceType: "MEETING" | "DOCUMENT" | "CHAT" | "CLIENT_FEEDBACK";
+  sourceId: string;
+  timestampStartSeconds?: number;
+  timestampEndSeconds?: number;
+  pageNumber?: number;
+  summary?: string;
+}
+```
+
+Users should be able to click:
+
+> Why does this task exist?
+
+and see its source.
+
+------------------------------------------------------------------------
+
+# 13. Commitments
+
+Meetings contain more than tasks.
+
+Track explicit commitments:
+
+``` ts
+interface Commitment {
+  id: string;
+  organizationId: string;
+  projectId?: string;
+  personId?: string;
+
+  text: string;
+  dueAt?: string;
+
+  status: "OPEN" | "FULFILLED" | "AT_RISK" | "OVERDUE" | "CANCELLED";
+
+  source: EvidenceReference;
+
+  linkedWorkItemIds: string[];
+}
+```
+
+Example:
+
+> "Manish will finish refund API today."
+
+AI can later compare commitment state with Jira/GitHub/work state.
+
+------------------------------------------------------------------------
+
+# 14. Firestore Collections
+
+Suggested MVP collections:
+
+``` text
+organizations
+users
+memberships
+invitations
+
+departments
+projects
+projectMembers
+
+workItems
+workItemDependencies
+requirements
+releases
+
+meetings
+meetingSegments
+meetingInsights
+commitments
+
+documents
+documentExtractions
+
+integrations
+integrationAccounts
+externalLinks
+
+jiraProjectMappings
+jiraIssueSnapshots
+
+githubRepositories
+githubEvents
+pullRequestSnapshots
+
+agentRuns
+agentSteps
+agentActions
+
+approvals
+auditLogs
+
+notifications
+attentionItems
+
+usageRecords
+```
+
+Create required indexes intentionally.
+
+Do not duplicate large transcripts into multiple documents.
+
+------------------------------------------------------------------------
+
+# 15. Cloud Storage
+
+Use Cloud Storage for:
+
+-   meeting recordings
+-   audio
+-   PDFs
+-   DOCX files
+-   screenshots
+-   videos
+-   generated artifacts
+
+Store metadata in Firestore.
+
+Validate:
+
+-   MIME type
+-   file size
+-   extension
+-   authorization
+
+Do not rely only on client-side validation.
+
+Use signed URLs or authenticated backend access.
+
+------------------------------------------------------------------------
+
+# 16. Event Architecture
+
+Use Pub/Sub only for work that benefits from asynchronous processing.
+
+Initial event names:
+
+``` text
+meeting.uploaded
+meeting.transcribed
+meeting.analyzed
+
+document.uploaded
+document.analyzed
+
+work.proposed
+work.created
+work.updated
+work.blocked
+
+approval.requested
+approval.resolved
+
+jira.issue.created
+jira.issue.updated
+
+github.pr.opened
+github.pr.updated
+github.pr.merged
+
+risk.detected
+attention.created
+```
+
+Events should contain IDs, not huge source payloads.
+
+Example:
+
+``` ts
+interface DomainEvent {
+  id: string;
+  type: string;
+  organizationId: string;
+  actorId?: string;
+  entityId?: string;
+  occurredAt: string;
+  correlationId: string;
+  payload: Record<string, unknown>;
+}
+```
+
+Use idempotency keys for event consumers.
+
+------------------------------------------------------------------------
+
+# 17. AI Architecture
+
+Do not build uncontrolled agent swarms.
+
+Use a central **AI Orchestrator** with specialized capabilities/tools.
+
+Logical architecture:
+
+``` text
+                         AI Orchestrator
+                               │
+      ┌────────────────────────┼─────────────────────────┐
+      │                        │                         │
+Requirement Intelligence   Work Intelligence      Risk Intelligence
+      │                        │                         │
+Meeting / Document Tools    Jira / Work Tools       GitHub / Work Tools
+      │                        │                         │
+      └────────────────────────┼─────────────────────────┘
+                               │
+                     Policy + Approval Layer
+                               │
+                         Execution Tools
+```
+
+MVP logical agents/modules:
+
+1.  Orchestrator
+2.  Meeting/Document Intelligence
+3.  Requirement Agent
+4.  Work/Assignment Agent
+5.  Jira Agent
+6.  GitHub Agent
+7.  Risk Agent
+8.  Developer Focus Agent
+9.  QA Assistance Agent
+
+They do not need separate services initially.
+
+------------------------------------------------------------------------
+
+# 18. Agent Execution Contract
+
+Every agentic operation must follow:
+
+``` text
+OBSERVE
+   ↓
+UNDERSTAND
+   ↓
+PLAN
+   ↓
+AUTHORIZE
+   ↓
+POLICY CHECK
+   ↓
+APPROVAL IF REQUIRED
+   ↓
+EXECUTE
+   ↓
+VERIFY
+   ↓
+AUDIT
+   ↓
+FOLLOW UP
+```
+
+No external mutation should occur directly from generated prose.
+
+------------------------------------------------------------------------
+
+# 19. AI Model Abstraction
+
+Do not bind the application to one model vendor.
+
+Create a provider abstraction.
+
+``` ts
+interface AIModelProvider {
+  generateText(input: GenerateTextInput): Promise<GenerateTextResult>;
+
+  generateStructured<T>(
+    input: StructuredGenerationInput<T>
+  ): Promise<T>;
+
+  streamText(input: GenerateTextInput): AsyncIterable<string>;
+}
+```
+
+Potential providers:
+
+-   OpenAI
+-   Anthropic
+-   Gemini
+
+Choose one as the MVP default via configuration.
+
+Use structured output and schemas for actionable data.
+
+------------------------------------------------------------------------
+
+# 20. Structured AI Output
+
+Use Zod for all actionable AI output.
+
+Example:
+
+``` ts
+const ProposedWorkItemSchema = z.object({
+  type: z.enum(["TASK", "BUG", "FEATURE", "REQUIREMENT", "FOLLOW_UP"]),
+  title: z.string().min(3),
+  description: z.string(),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
+  suggestedAssigneeId: z.string().nullable(),
+  dueAt: z.string().nullable(),
+  confidence: z.number().min(0).max(1),
+  evidence: z.array(
+    z.object({
+      sourceType: z.enum(["MEETING", "DOCUMENT", "CHAT", "CLIENT_FEEDBACK"]),
+      sourceId: z.string(),
+      timestampStartSeconds: z.number().optional(),
+      timestampEndSeconds: z.number().optional(),
+      pageNumber: z.number().optional()
+    })
+  )
+});
+```
+
+Never parse critical actions from arbitrary prose.
+
+------------------------------------------------------------------------
+
+# 21. Agent Tools
+
+Tools must be typed application functions.
+
+Examples:
+
+``` text
+work.list
+work.get
+work.search
+work.createProposal
+work.updateProposal
+
+team.getWorkload
+
+project.getHealth
+
+jira.searchIssues
+jira.getIssue
+jira.createIssue
+jira.updateIssue
+jira.assignIssue
+jira.addComment
+jira.transitionIssue
+
+github.getRepositories
+github.getPullRequests
+github.getPullRequest
+github.getReviews
+github.getChecks
+
+meeting.getTranscript
+meeting.getEvidence
+
+approval.request
+approval.get
+
+notification.create
+```
+
+The model must never receive a generic unrestricted HTTP tool.
+
+------------------------------------------------------------------------
+
+# 22. Action Policy Engine
+
+Create a policy layer separate from the model.
+
+Action modes:
+
+``` text
+SUGGEST
+ASSISTED
+AUTONOMOUS
+```
+
+Organization-level configuration should determine allowed behavior.
+
+Initial policy:
+
+### Automatically allowed
+
+-   read internal work
+-   read Jira
+-   read GitHub
+-   summarize
+-   classify
+-   extract requirements
+-   identify risks
+-   prepare proposed tasks
+-   generate test suggestions
+
+### Approval required
+
+-   create Jira issue
+-   update important Jira fields
+-   assign/reassign people
+-   change priority to/from critical
+-   change deadline
+-   move sprint/release
+-   send external communication
+
+### Forbidden automatically
+
+-   delete Jira issues
+-   delete projects
+-   remove users
+-   change permissions
+-   merge production PRs
+-   deploy production
+-   expose secrets
+
+------------------------------------------------------------------------
+
+# 23. Approval Model
+
+``` ts
+interface Approval {
+  id: string;
+  organizationId: string;
+
+  actionType: string;
+  requestedByAgent: string;
+
+  targetType: string;
+  targetId?: string;
+
+  payload: unknown;
+
+  status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
+
+  requestedAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+```
+
+Approval execution must be idempotent.
+
+------------------------------------------------------------------------
+
+# 24. Audit Architecture
+
+Audit every important action.
+
+Record:
+
+``` text
+organizationId
+userId
+agentRunId
+agentName
+actionType
+targetType
+targetId
+toolName
+approvalId
+result
+timestamp
+correlationId
+```
+
+Do not store secrets or raw OAuth credentials.
+
+Users with permission should be able to inspect:
+
+``` text
+AI detected requirement
+→ AI proposed Jira task
+→ Manager approved
+→ Jira task created
+→ Developer assigned
+```
+
+------------------------------------------------------------------------
+
+# 25. Agent Run Tracking
+
+Store:
+
+``` text
+agent name
+model/provider
+prompt version
+input references
+tools called
+structured result
+approval state
+execution result
+latency
+token usage
+estimated model cost
+errors
+```
+
+This is essential for debugging agent behavior.
+
+------------------------------------------------------------------------
+
+# 26. Jira Integration
+
+Use official Jira Cloud APIs and OAuth.
+
+Create provider-independent application interfaces.
+
+``` ts
+interface JiraService {
+  searchIssues(ctx: TenantContext, query: JiraSearchInput): Promise<JiraIssue[]>;
+  getIssue(ctx: TenantContext, key: string): Promise<JiraIssue>;
+  createIssue(ctx: TenantContext, input: JiraCreateIssueInput): Promise<JiraIssue>;
+  updateIssue(ctx: TenantContext, key: string, input: JiraUpdateIssueInput): Promise<JiraIssue>;
+  assignIssue(ctx: TenantContext, key: string, accountId: string): Promise<void>;
+  addComment(ctx: TenantContext, key: string, body: string): Promise<void>;
+  transitionIssue(ctx: TenantContext, key: string, transitionId: string): Promise<void>;
+}
+```
+
+Requirements:
+
+-   encrypted token storage
+-   refresh token handling
+-   organization mapping
+-   scopes documented
+-   errors normalized
+-   rate limits handled
+-   retries only when safe
+-   audit external writes
+
+------------------------------------------------------------------------
+
+# 27. Duplicate Detection
+
+Before creating a new task:
+
+1.  search internal WorkItems
+2.  search mapped Jira project
+3.  compare title/description/requirement context
+4.  return possible matches
+5.  allow user to update existing or create new
+
+MVP may use:
+
+-   deterministic keyword/title similarity
+-   AI semantic comparison on small candidate sets
+
+Do not require a vector DB for V1.
+
+Result example:
+
+``` text
+Possible duplicate
+
+JHAX-382 — Partial Refund Support
+Confidence: High
+
+[Update Existing]
+[Create New]
+```
+
+------------------------------------------------------------------------
+
+# 28. GitHub Integration
+
+Use a GitHub App rather than collecting developer passwords/tokens.
+
+Support:
+
+-   installation
+-   repository selection
+-   webhook events
+-   commits
+-   branches
+-   pull requests
+-   reviews
+-   checks
+
+``` ts
+interface GitHubService {
+  listRepositories(ctx: TenantContext): Promise<Repository[]>;
+  listPullRequests(ctx: TenantContext, repositoryId: string): Promise<PullRequest[]>;
+  getPullRequest(ctx: TenantContext, repositoryId: string, number: number): Promise<PullRequest>;
+  getReviews(ctx: TenantContext, repositoryId: string, number: number): Promise<Review[]>;
+  getChecks(ctx: TenantContext, repositoryId: string, ref: string): Promise<CheckRun[]>;
+}
+```
+
+Verify GitHub webhook signatures.
+
+------------------------------------------------------------------------
+
+# 29. Jira ↔ GitHub Correlation
+
+Use:
+
+-   Jira key in branch name
+-   Jira key in commit message
+-   Jira key in PR title/body
+-   manual mapping
+-   AI suggestion when ambiguous
+
+Examples:
+
+``` text
+feature/JHAX-482-refund
+JHAX-482 Handle partial refund validation
+JHAX-482 - Refund processing
+```
+
+Persist mappings in `ExternalLink`.
+
+------------------------------------------------------------------------
+
+# 30. Delivery Signals
+
+Initial deterministic rules:
+
+``` text
+WorkItem IN_PROGRESS
++ due soon
++ no meaningful GitHub signal
+→ AT_RISK
+```
+
+``` text
+PR open
++ checks passed
++ review pending beyond threshold
+→ REVIEW_WAITING
+```
+
+``` text
+PR merged
++ WorkItem still IN_PROGRESS
+→ SUGGEST_READY_FOR_QA
+```
+
+``` text
+READY_FOR_QA
++ no QA owner
+→ QA_ASSIGNMENT_NEEDED
+```
+
+``` text
+BLOCKED
++ blocker age > threshold
+→ ESCALATION_NEEDED
+```
+
+AI explains signals; deterministic code should calculate core facts.
+
+------------------------------------------------------------------------
+
+# 31. Meeting Processing
+
+Supported MVP uploads:
+
+-   MP4
+-   MOV
+-   MP3
+-   WAV
+
+Pipeline:
+
+``` text
+Upload
+  ↓
+Cloud Storage
+  ↓
+meeting.uploaded
+  ↓
+Transcription worker
+  ↓
+Transcript + timestamped segments
+  ↓
+meeting.transcribed
+  ↓
+Meeting Intelligence
+  ↓
+Extract:
+  - requirements
+  - tasks
+  - bugs
+  - decisions
+  - commitments
+  - deadlines
+  - blockers
+  - people
+  ↓
+Duplicate search
+  ↓
+Proposals
+  ↓
+Manager approval
+```
+
+Transcription provider must be abstracted.
+
+------------------------------------------------------------------------
+
+# 32. Document Processing
+
+MVP:
+
+-   PDF
+-   TXT
+-   images
+-   DOCX if practical
+
+Extract:
+
+-   summary
+-   requirements
+-   actions
+-   decisions
+-   risks
+-   bugs
+-   suggested project
+-   evidence/page references
+
+Store source in Cloud Storage and extraction metadata in Firestore.
+
+------------------------------------------------------------------------
+
+# 33. Role-Aware UX
+
+The same data must produce different experiences.
+
+## Admin / Owner --- Command Center
+
+Primary navigation:
+
+``` text
+Command Center
+AI
+Projects
+Team
+Risks
+Releases
+Reports
+Integrations
+Settings
+```
+
+Primary page answers:
+
+-   What needs my decision?
+-   What is at risk?
+-   What is blocked?
+-   Which projects matter?
+-   Who is overloaded?
+-   What changed today?
+
+AI should reduce noise.
+
+Example hero:
+
+``` text
+Two decisions need you.
+Everything else is moving.
+```
+
+Sections:
+
+-   AI Decision Queue
+-   Execution Health
+-   Project Risk
+-   Team Pulse
+-   Attention Inbox
+-   Ask the Company
+
+------------------------------------------------------------------------
+
+# 34. Developer UX --- Focus Cockpit
+
+Primary navigation:
+
+``` text
+My Focus
+My Work
+Pull Requests
+Blockers
+Projects
+Ask AI
+Team
+Preferences
+```
+
+Hero:
+
+``` text
+YOUR #1 FOCUS RIGHT NOW
+
+JHAX-482 — Refund Processing
+Critical · Due today · QA waiting
+```
+
+Explain priority:
+
+``` text
+Production issue
+Customer affected
+Blocks QA
+Due today
+```
+
+Developer must not need to inspect multiple boards to decide what to do.
+
+Sections:
+
+-   Current Focus
+-   Ordered Day
+-   Work Memory
+-   Relevant Requirement
+-   Meeting Evidence
+-   Code Signals
+-   PR/Review State
+-   My AI Teammate
+
+------------------------------------------------------------------------
+
+# 35. QA UX
+
+Navigation:
+
+``` text
+Ready to Test
+Testing
+Failed
+Retest
+Release Ready
+Ask AI
+```
+
+Task view includes:
+
+-   requirement
+-   acceptance criteria
+-   source evidence
+-   implementation/PR context
+-   suggested tests
+-   test notes
+-   bug creation
+
+AI assists; QA remains the decision-maker.
+
+------------------------------------------------------------------------
+
+# 36. Product Owner UX
+
+Navigation:
+
+``` text
+Overview
+Requirements
+Backlog
+Feedback
+Releases
+Decisions
+AI
+```
+
+Key experience:
+
+Meeting/document/client feedback → structured requirement proposal →
+acceptance criteria → work proposal.
+
+------------------------------------------------------------------------
+
+# 37. Universal AI
+
+AI available as:
+
+-   dedicated page
+-   contextual drawer
+-   project assistant
+-   task assistant
+-   role-specific home assistant
+
+Examples:
+
+``` text
+What should I work on?
+What is delayed?
+What needs my approval?
+Why is Payment Release at risk?
+Who is overloaded?
+What did we decide about refunds?
+Create tasks from today's meeting.
+Which PRs need attention?
+What's blocking QA?
+```
+
+AI answers should prefer:
+
+-   concise explanation
+-   evidence
+-   actionable cards
+-   next action
+
+over long prose.
+
+------------------------------------------------------------------------
+
+# 38. Global "Drop Work" Interaction
+
+Create a highly visible action:
+
+``` text
++ Drop Work
+```
+
+Accept:
+
+-   task text
+-   voice note
+-   PDF
+-   screenshot
+-   meeting
+-   video
+-   document
+
+User should be able to say:
+
+> Create whatever work is required from this.
+
+System must still review policy and approval requirements.
+
+------------------------------------------------------------------------
+
+# 39. Attention Inbox
+
+Not a normal notification feed.
+
+Three sections:
+
+``` text
+NEEDS ACTION
+WAITING
+FYI
+```
+
+Examples:
+
+``` text
+NEEDS ACTION
+Payment Release — 2 developers blocked
+[Resolve]
+
+WAITING
+PR #482 — review pending 19h
+[Open]
+
+FYI
+12 tasks completed today
+```
+
+Deduplicate low-value notifications.
+
+------------------------------------------------------------------------
+
+# 40. Risk Engine
+
+Risk is not only AI.
+
+Build a deterministic signal layer first.
+
+Inputs:
+
+-   due date
+-   task status
+-   dependency status
+-   blocker age
+-   PR state
+-   review wait
+-   QA wait
+-   commitment due date
+-   release date
+-   workload
+
+Then AI can summarize/explain.
+
+Never claim certainty beyond available data.
+
+------------------------------------------------------------------------
+
+# 41. Developer Priority Engine
+
+Create a priority score internally from explainable factors, but do not
+expose an arbitrary employee score.
+
+Possible factors:
+
+-   criticality
+-   due date
+-   dependency impact
+-   customer impact
+-   production impact
+-   release impact
+-   QA blocking
+-   manager priority
+-   current work state
+
+Output:
+
+``` ts
+interface WorkRecommendation {
+  workItemId: string;
+  rank: number;
+  reasons: string[];
+}
+```
+
+UI shows reasons, not opaque score.
+
+------------------------------------------------------------------------
+
+# 42. Team Workload
+
+Use meaningful workload indicators:
+
+-   number of active items
+-   estimated work if available
+-   blockers
+-   commitments
+-   review requests
+-   due dates
+
+Do not use:
+
+-   keyboard tracking
+-   mouse tracking
+-   screen capture
+-   webcam
+-   online-presence scoring
+
+------------------------------------------------------------------------
+
+# 43. Notifications
+
+Create notification preferences by:
+
+-   role
+-   project
+-   severity
+-   event type
+
+MVP channels:
+
+-   in-app
+
+Future:
+
+-   email
+-   Teams
+-   Slack
+-   WhatsApp
+
+Do not build WhatsApp in MVP, but keep `NotificationChannel` extensible.
+
+------------------------------------------------------------------------
+
+# 44. Sales & Marketing Future Architecture
+
+Do not implement now.
+
+Future entities:
+
+``` text
+Lead
+Opportunity
+Account
+SalesActivity
+Campaign
+ContentItem
+MarketingTask
+```
+
+Important future cross-functional flow:
+
+``` text
+Sales meeting
+   ↓
+AI identifies repeated feature request
+   ↓
+Product Owner receives signal
+   ↓
+Requirement approved
+   ↓
+Engineering executes
+   ↓
+QA validates
+   ↓
+Release completes
+   ↓
+Sales notified automatically
+   ↓
+Customer follow-up
+```
+
+Keep domain modules separated enough to support this.
+
+------------------------------------------------------------------------
+
+# 45. UI Principles
+
+The UI must not look like another generic admin template.
+
+Principles:
+
+-   clear hierarchy
+-   minimal cognitive load
+-   contextual AI
+-   human language
+-   strong "what matters now" presentation
+-   role-aware information density
+-   evidence available on demand
+-   dashboards + conversation
+-   action cards
+-   responsive design
+
+Avoid:
+
+-   dozens of tiny KPI cards
+-   excessive charts
+-   raw Jira terminology everywhere
+-   dense enterprise forms on primary flows
+-   meaningless AI gradients as the entire identity
+
+The application should feel like a **live execution system**, not a
+reporting dashboard.
+
+------------------------------------------------------------------------
+
+# 46. Main Navigation Architecture
+
+Desktop:
+
+``` text
+Role-aware sidebar
+        +
+Main workspace
+        +
+Contextual AI drawer
+```
+
+Mobile:
+
+``` text
+Home
+Work
+AI
+Attention
+More
+```
+
+------------------------------------------------------------------------
+
+# 47. API / Service Layers
+
+Recommended layers:
+
+``` text
+UI
+ ↓
+Route / Server Action
+ ↓
+Authentication
+ ↓
+Tenant Context
+ ↓
+Authorization
+ ↓
+Application Service
+ ↓
+Domain Logic
+ ↓
+Repository / Integration Port
+ ↓
+Firestore / Jira / GitHub / Storage
+```
+
+Do not call Firestore/Jira/GitHub directly from React components.
+
+------------------------------------------------------------------------
+
+# 48. Repository Layout
+
+Use a modular monorepo-style layout.
+
+``` text
+/apps
+  /web
+
+/packages
+  /domain
+  /application
+  /database
+  /auth
+  /ai
+  /integrations
+    /jira
+    /github
+  /events
+  /storage
+  /ui
+  /validation
+  /observability
+  /shared
+
+/workers
+  /meeting-processing
+  /document-processing
+  /event-processing
+
+/docs
+```
+
+If a simpler structure is more appropriate for the existing repository,
+preserve it while maintaining these boundaries.
+
+------------------------------------------------------------------------
+
+# 49. Error Handling
+
+Normalize application errors.
+
+Categories:
+
+``` text
+AUTHENTICATION_ERROR
+AUTHORIZATION_ERROR
+VALIDATION_ERROR
+NOT_FOUND
+CONFLICT
+RATE_LIMITED
+EXTERNAL_PROVIDER_ERROR
+AI_OUTPUT_INVALID
+APPROVAL_REQUIRED
+INTERNAL_ERROR
+```
+
+User-facing errors must be understandable.
+
+Example:
+
+> Jira could not assign this issue because the selected user does not
+> have access to the Jira project.
+
+Do not expose provider stack traces to users.
+
+------------------------------------------------------------------------
+
+# 50. Idempotency
+
+Required for:
+
+-   webhook processing
+-   Pub/Sub consumers
+-   Jira creation after approval
+-   retryable agent actions
+-   notification generation
+
+Never create duplicate Jira issues because a worker retried.
+
+------------------------------------------------------------------------
+
+# 51. Observability
+
+Structured logs should include when applicable:
+
+``` text
+requestId
+correlationId
+organizationId
+userId
+projectId
+workItemId
+agentRunId
+eventId
+toolName
+durationMs
+success
+errorCode
+```
+
+Never log:
+
+-   OAuth access tokens
+-   refresh tokens
+-   API keys
+-   raw passwords
+-   GitHub private keys
+
+------------------------------------------------------------------------
+
+# 52. Security Requirements
+
+Mandatory:
+
+-   server-side authorization
+-   strict tenant isolation
+-   Firebase token validation
+-   OAuth state validation
+-   webhook signature validation
+-   secret management
+-   upload MIME/size validation
+-   rate limiting
+-   safe redirect handling
+-   schema validation
+-   output encoding
+-   no arbitrary AI HTTP access
+-   no secrets in model prompts
+-   no secrets in client bundles
+-   no cross-tenant semantic search
+-   audit important writes
+
+------------------------------------------------------------------------
+
+# 53. Integration Secret Storage
+
+Create a secure abstraction:
+
+``` ts
+interface SecretStore {
+  get(ref: string): Promise<string>;
+  set(ref: string, value: string): Promise<void>;
+  delete(ref: string): Promise<void>;
+}
+```
+
+Local development may use environment variables/emulator-safe storage.
+
+Production target: Google Secret Manager.
+
+Firestore should store only secret references where possible.
+
+------------------------------------------------------------------------
+
+# 54. Usage Tracking
+
+Track per organization:
+
+``` text
+AI requests
+input tokens
+output tokens
+agent runs
+tool calls
+meeting minutes processed
+documents processed
+storage bytes
+```
+
+Do not implement billing in MVP.
+
+This data will support future plans and cost controls.
+
+------------------------------------------------------------------------
+
+# 55. Cost Controls
+
+MVP should aim for very low infrastructure cost.
+
+Avoid:
+
+-   GKE
+-   always-on worker fleets
+-   dedicated vector DB
+-   unnecessary Redis
+-   unnecessary Temporal
+-   large context sent to LLM every turn
+
+Use:
+
+-   Cloud Run scale-to-zero
+-   Firestore
+-   Cloud Storage
+-   Pub/Sub
+-   selective AI context
+-   structured summaries
+-   model routing later
+
+------------------------------------------------------------------------
+
+# 56. AI Context Strategy
+
+Do not dump the entire organization into prompts.
+
+Build context retrieval in layers:
+
+1.  current user/role
+2.  current project/task
+3.  directly linked evidence
+4.  relevant recent work
+5.  external provider data only when required
+
+Use summaries for large meetings/documents.
+
+Keep provenance references.
+
+------------------------------------------------------------------------
+
+# 57. Prompt Management
+
+Do not scatter system prompts throughout code.
+
+Create versioned prompt modules:
+
+``` text
+/packages/ai/prompts/
+  orchestrator.v1.ts
+  meeting-extraction.v1.ts
+  requirement-extraction.v1.ts
+  risk-explanation.v1.ts
+  developer-focus.v1.ts
+  qa-test-suggestions.v1.ts
+```
+
+Record prompt version in `AgentRun`.
+
+------------------------------------------------------------------------
+
+# 58. Testing Strategy
+
+## Unit tests
+
+Required for:
+
+-   permission engine
+-   tenant isolation helpers
+-   risk rules
+-   priority engine
+-   action policy
+-   duplicate candidate logic
+-   domain state transitions
+
+## Integration tests
+
+Required for:
+
+-   Firestore repositories
+-   Storage abstraction
+-   Jira adapter
+-   GitHub adapter
+-   webhook validation
+-   approval execution
+
+Use mocks/emulators where appropriate.
+
+## E2E
+
+Core MVP scenario:
+
+``` text
+login
+→ create/select organization
+→ create project
+→ upload meeting
+→ process extraction
+→ review proposed work
+→ approve
+→ create mocked/real Jira issue
+→ developer sees task
+→ GitHub event updates task
+→ QA receives item
+→ manager dashboard changes
+```
+
+------------------------------------------------------------------------
+
+# 59. Demo Data
+
+Create a demo organization.
+
+``` text
+Organization: Acme Software
+
+Project: Payment Platform
+
+Users:
+Owner — Alex
+Product Owner — Sara
+Manager — Neha
+Developer — Manish
+Developer — Rahul
+QA — Priya
+```
+
+Seed:
+
+-   critical task
+-   blocked task
+-   PR waiting
+-   QA-ready task
+-   completed tasks
+-   one release
+-   one meeting
+-   one commitment
+-   one AI recommendation
+
+Demo mode must be clearly labeled.
+
+------------------------------------------------------------------------
+
+# 60. CI/CD
+
+Repository hosted on GitHub.
+
+Recommended:
+
+``` text
+GitHub
+  ↓
+CI
+  - install
+  - lint
+  - typecheck
+  - test
+  - build
+  ↓
+Docker image
+  ↓
+Artifact Registry
+  ↓
+Cloud Run
+```
+
+Production deployment must require an explicit controlled step.
+
+Do not allow an AI coding agent to deploy production without
+authorization.
+
+------------------------------------------------------------------------
+
+# 61. Docker / Cloud Run
+
+Application must:
+
+-   listen on `$PORT`
+-   be stateless
+-   use Cloud Storage for durable files
+-   use Firestore for durable operational state
+-   avoid local disk assumptions
+-   handle SIGTERM cleanly
+-   expose health endpoint
+
+Create:
+
+``` text
+Dockerfile
+.dockerignore
+```
+
+------------------------------------------------------------------------
+
+# 62. Environment Variables
+
+Create `.env.example`.
+
+Categories:
+
+``` text
+APP
+FIREBASE
+GOOGLE_CLOUD
+FIRESTORE
+CLOUD_STORAGE
+PUBSUB
+AI_PROVIDER
+JIRA
+GITHUB
+OBSERVABILITY
+```
+
+Never commit real values.
+
+------------------------------------------------------------------------
+
+# 63. Documentation
+
+Maintain:
+
+``` text
+README.md
+
+/docs/architecture.md
+/docs/domain-model.md
+/docs/security.md
+/docs/rbac.md
+/docs/agent-system.md
+/docs/action-policy.md
+/docs/jira.md
+/docs/github.md
+/docs/meeting-processing.md
+/docs/gcp-deployment.md
+/docs/testing.md
+```
+
+This file is the product-level source of truth; detailed implementation
+decisions belong in `/docs`.
+
+------------------------------------------------------------------------
+
+# 64. Development Milestones
+
+## Milestone 0 --- Foundation
+
+-   inspect repository
+-   architecture docs
+-   environment validation
+-   lint/typecheck/test setup
+-   Docker skeleton
+
+Exit condition: clean project foundation.
+
+------------------------------------------------------------------------
+
+## Milestone 1 --- Identity & Tenancy
+
+Build:
+
+-   Firebase Auth
+-   Organization
+-   Membership
+-   Invitations
+-   RBAC
+-   TenantContext
+-   authorization helpers
+
+Exit condition: cross-tenant access tests pass.
+
+------------------------------------------------------------------------
+
+## Milestone 2 --- Core Work System
+
+Build:
+
+-   Projects
+-   WorkItems
+-   Requirements
+-   Team
+-   basic status transitions
+-   role-aware navigation
+-   seed/demo data
+
+Exit condition: Owner and Developer see different working dashboards.
+
+------------------------------------------------------------------------
+
+## Milestone 3 --- Admin / Owner Command Center
+
+Build:
+
+-   execution health
+-   needs-decision queue
+-   blocked work
+-   project health
+-   team pulse
+-   attention inbox
+
+Use deterministic mock/seed signals initially.
+
+------------------------------------------------------------------------
+
+## Milestone 4 --- Developer Focus Cockpit
+
+Build:
+
+-   #1 focus
+-   ordered work
+-   why-this-first explanation
+-   blockers
+-   requirement/source evidence
+-   code-signal placeholder
+-   AI teammate UI
+
+------------------------------------------------------------------------
+
+## Milestone 5 --- AI Foundation
+
+Build:
+
+-   model provider abstraction
+-   structured generation
+-   prompt registry
+-   AgentRun
+-   tool registry
+-   orchestrator
+-   action policy
+-   approvals
+-   audit
+
+Initial tools:
+
+``` text
+project.list
+project.get
+work.list
+work.get
+work.search
+work.createProposal
+team.getWorkload
+risk.list
+```
+
+No uncontrolled external writes.
+
+------------------------------------------------------------------------
+
+## Milestone 6 --- Jira
+
+Build:
+
+-   OAuth
+-   connection screen
+-   project mapping
+-   search
+-   read
+-   create
+-   update
+-   assign
+-   comment
+-   transition
+-   approval-controlled writes
+-   snapshots
+-   error handling
+
+------------------------------------------------------------------------
+
+## Milestone 7 --- GitHub
+
+Build:
+
+-   GitHub App
+-   installation mapping
+-   repository mapping
+-   webhook validation
+-   PR/commit/review/check ingestion
+-   Jira/work correlation
+
+------------------------------------------------------------------------
+
+## Milestone 8 --- Document Upload
+
+Build:
+
+-   Cloud Storage upload
+-   PDF processing
+-   structured extraction
+-   evidence references
+-   proposed work
+-   duplicate detection
+-   approval
+
+------------------------------------------------------------------------
+
+## Milestone 9 --- Meeting Intelligence
+
+Build:
+
+-   video/audio upload
+-   asynchronous processing
+-   transcription abstraction
+-   timestamped segments
+-   tasks
+-   requirements
+-   decisions
+-   commitments
+-   blockers
+-   evidence
+-   proposed Jira actions
+
+------------------------------------------------------------------------
+
+## Milestone 10 --- Risk + Focus Intelligence
+
+Build:
+
+-   deterministic risk rules
+-   developer priority engine
+-   commitment monitoring
+-   AI explanations
+-   attention creation
+
+------------------------------------------------------------------------
+
+## Milestone 11 --- QA
+
+Build:
+
+-   Ready to Test
+-   Testing
+-   Failed
+-   Retest
+-   Release Ready
+-   test suggestions
+-   linked bug proposal
+-   evidence attachments
+
+------------------------------------------------------------------------
+
+## Milestone 12 --- Production Hardening
+
+Build:
+
+-   security review
+-   tenant tests
+-   retries/idempotency
+-   rate limiting
+-   observability
+-   usage tracking
+-   Cloud Run deployment
+-   CI/CD
+-   documentation
+-   backup/export strategy
+
+------------------------------------------------------------------------
+
+# 65. Coding-Agent Development Workflow
+
+This repository itself should be friendly to coding agents such as
+Claude Code.
+
+Preferred development loop:
+
+``` text
+Product requirement
+      ↓
+Planning
+      ↓
+Small GitHub issue/task
+      ↓
+Coding agent
+      ↓
+Tests
+      ↓
+Review
+      ↓
+PR
+      ↓
+Human approval for important changes
+      ↓
+Merge
+```
+
+Do not ask one coding agent to rewrite the entire product.
+
+Each coding task should contain:
+
+``` text
+Goal
+Context
+Scope
+Out of scope
+Acceptance criteria
+Relevant files
+Security considerations
+Tests required
+```
+
+------------------------------------------------------------------------
+
+# 66. Claude Code Task Protocol
+
+For every implementation task:
+
+### Step 1 --- Inspect
+
+-   inspect relevant files
+-   inspect existing types/services/tests
+-   identify reusable components
+
+### Step 2 --- Plan
+
+Return a concise plan before large changes.
+
+### Step 3 --- Implement
+
+Keep the change scoped.
+
+### Step 4 --- Verify
+
+Run:
+
+``` bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Use repository-specific equivalents if scripts differ.
+
+### Step 5 --- Review
+
+Self-review for:
+
+-   tenant isolation
+-   authorization
+-   secrets
+-   error handling
+-   race conditions
+-   idempotency
+-   TypeScript safety
+-   tests
+-   UX states
+
+### Step 6 --- Report
+
+Summarize:
+
+-   what changed
+-   files changed
+-   tests run
+-   known limitations
+-   next recommended task
+
+------------------------------------------------------------------------
+
+# 67. Rules for Coding Agents
+
+Coding agents MUST NOT:
+
+-   invent API credentials
+-   commit secrets
+-   disable auth to make tests pass
+-   weaken tenant checks
+-   bypass approval logic
+-   silently replace real integration with fake data
+-   perform production deployment without explicit authorization
+-   merge production code automatically
+-   delete data without explicit task scope
+-   introduce new infrastructure without justification
+-   add packages when existing dependencies solve the problem
+
+Coding agents SHOULD:
+
+-   reuse existing architecture
+-   make small commits
+-   add tests with features
+-   update docs
+-   preserve backward compatibility where reasonable
+-   explain assumptions
+
+------------------------------------------------------------------------
+
+# 68. Human Approval Gates for Development
+
+Require human review before merging changes affecting:
+
+-   authentication
+-   authorization
+-   multi-tenancy
+-   OAuth
+-   secrets
+-   external write permissions
+-   production deployment
+-   database migrations
+-   destructive operations
+-   billing
+-   agent autonomy policy
+
+------------------------------------------------------------------------
+
+# 69. Definition of Done
+
+A feature is not done because the UI renders.
+
+It is done when:
+
+-   acceptance criteria pass
+-   authorization is enforced
+-   tenant isolation is preserved
+-   validation exists
+-   error state exists
+-   loading state exists
+-   audit exists if needed
+-   tests exist
+-   build passes
+-   docs updated if architecture changed
+-   no secret/security regression introduced
+
+------------------------------------------------------------------------
+
+# 70. MVP Non-Goals
+
+Do not build yet:
+
+-   GKE/Kubernetes
+-   full microservice decomposition
+-   Temporal
+-   dedicated vector database
+-   Pinecone
+-   Redis unless a real need appears
+-   native mobile app
+-   WhatsApp integration
+-   Teams integration
+-   Slack integration
+-   payroll
+-   HR platform
+-   accounting
+-   full CRM
+-   full marketing suite
+-   autonomous production deployments
+-   autonomous code merging
+-   employee surveillance
+
+------------------------------------------------------------------------
+
+# 71. Long-Term Architecture Direction
+
+After product validation:
+
+``` text
+Frontend / Mobile
+        ↓
+API Gateway / BFF
+        ↓
+Application Services
+        ↓
+Agent Orchestrator
+        ↓
+Workflow / Event Layer
+        ↓
+Domain Services
+        ↓
+PostgreSQL + pgvector
+        ↓
+Integration Platform
+```
+
+Potential future additions only when justified:
+
+-   Cloud SQL PostgreSQL + pgvector
+-   Redis
+-   durable workflow engine
+-   dedicated search/indexing
+-   enterprise SSO
+-   SCIM
+-   Teams/Slack/WhatsApp
+-   Sales/Marketing modules
+-   mobile app
+-   advanced analytics
+
+------------------------------------------------------------------------
+
+# 72. Product North Star
+
+Do not optimize for "number of AI features."
+
+Optimize for:
+
+> **How quickly can a person understand what matters and cause the
+> correct work to happen?**
+
+For the Owner:
+
+> "What needs me?"
+
+For the Manager:
+
+> "What is at risk and how do I recover it?"
+
+For the Product Owner:
+
+> "What should become product work?"
+
+For the Developer:
+
+> "What should I do now, and why?"
+
+For QA:
+
+> "What is ready, what should I verify, and what failed?"
+
+The system should connect evidence → decision → work → code → QA →
+outcome.
+
+------------------------------------------------------------------------
+
+# 73. First Claude Code Execution Request
+
+After reading this architecture, do **not** immediately implement all
+milestones.
+
+Perform the following first:
+
+1.  Inspect the repository.
+2.  Produce a current-state architecture map.
+3.  Compare existing implementation with this specification.
+4.  Identify missing foundation pieces.
+5.  Propose the first 5--10 GitHub-sized implementation tasks.
+6.  Identify security/tenancy risks.
+7.  Recommend the smallest vertical slice that can demonstrate:
+    -   Owner dashboard
+    -   Developer focus
+    -   AI query
+    -   WorkItem
+    -   approval
+    -   mocked Jira/GitHub
+8.  Wait for confirmation before making broad architectural changes
+    unless the user explicitly asks you to proceed automatically.
+
+The goal is to build PulseOS incrementally as a **reliable agentic
+execution platform**, not a demo that only looks intelligent.
