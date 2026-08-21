@@ -1,4 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Repository implementations run server-side and use Node globals
+    // (structuredClone today, the Firestore SDK next). The base config
+    // deliberately omits these so that pure packages such as @pulseos/domain
+    // cannot reach for Node APIs.
+    "types": ["node"]
+  },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

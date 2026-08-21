@@ -1,9 +1,12 @@
 /**
  * @pulseos/database
  *
- * Repository interfaces and their Firestore implementations. Business logic depends on the interfaces, never on Firestore directly (§6.1).
+ * Repository interfaces and their implementations. Business logic depends on
+ * the interfaces in ./repositories/ports, never on a concrete database
+ * (§6.1) — swapping Firestore for Postgres later must not touch a service.
  *
- * Intentionally empty in Milestone 0 — this package exists to fix the
- * architectural boundary before any code depends on it.
+ * The Firestore implementations land in a later task of Milestone 1.
  */
-export {};
+
+export * from './in-memory/in-memory-repositories';
+export * from './repositories/ports';
