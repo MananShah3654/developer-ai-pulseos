@@ -1,0 +1,37 @@
+{
+  "name": "pulseos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PulseOS — agentic AI company execution platform",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "packages/integrations/*",
+    "workers/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @pulseos/web",
+    "build": "npm run build --workspace @pulseos/web",
+    "start": "npm run start --workspace @pulseos/web",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "eslint": "^9.39.0",
+    "eslint-config-next": "16.3.1",
+    "eslint-config-prettier": "^10.1.8",
+    "next": "16.3.1",
+    "prettier": "^3.9.6",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.11"
+  }
+}

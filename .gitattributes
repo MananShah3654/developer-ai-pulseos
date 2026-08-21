@@ -1,0 +1,14 @@
+# Normalize all text files to LF in the repository and the working tree.
+# core.autocrlf=true on Windows would otherwise write CRLF into the Dockerfile
+# and shell scripts, producing a Linux image that cannot exec its entrypoint.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
