@@ -41,6 +41,25 @@ const config = [
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
+  {
+    // Authorization must be expressed as permissions, never as role
+    // comparisons scattered through the codebase (§9). The role -> permission
+    // matrix in @pulseos/auth is the single place that inspects a Role, and
+    // the domain package is where Role itself is defined.
+    files: ['**/*.ts', '**/*.tsx'],
+    ignores: ['packages/auth/**', 'packages/domain/**', '**/*.test.ts', '**/*.test.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'BinaryExpression[operator=/^[=!]==$/] > Literal[value=/^(OWNER|PRODUCT_OWNER|MANAGER|DEVELOPER|QA|CLIENT)$/]',
+          message:
+            'Do not branch on a role directly. Use authorize(ctx, permission) or can(ctx, permission) from @pulseos/auth.',
+        },
+      ],
+    },
+  },
 ];
 
 export default config;

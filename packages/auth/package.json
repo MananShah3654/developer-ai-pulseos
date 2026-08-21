@@ -10,5 +10,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pulseos/domain": "*",
+    "@pulseos/shared": "*"
   }
 }

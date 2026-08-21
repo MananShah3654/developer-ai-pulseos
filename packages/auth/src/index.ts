@@ -1,9 +1,13 @@
 /**
  * @pulseos/auth
  *
- * Authentication, tenant context resolution, and RBAC permission checks (§7-§9).
+ * Authorization: the permission vocabulary, the role → permission matrix,
+ * and the single `authorize()` entry point (§9).
  *
- * Intentionally empty in Milestone 0 — this package exists to fix the
- * architectural boundary before any code depends on it.
+ * Tenant context resolution (verifying a Firebase token and loading the
+ * membership) lands in a later task of Milestone 1.
  */
-export {};
+
+export * from './authorize';
+export * from './permission';
+export * from './role-permissions';
