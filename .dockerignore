@@ -1,0 +1,32 @@
+# Everything not needed to build the image. Keeping this tight matters:
+# a fat build context slows every CI build and risks shipping local secrets.
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+**/dist
+coverage
+**/coverage
+
+.git
+.github
+.vscode
+.idea
+
+# Never ship real environment values into an image layer.
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+service-account*.json
+
+docs
+*.md
+!apps/web/README.md
+
+Dockerfile
+.dockerignore
+npm-debug.log*
+*.log
