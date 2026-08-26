@@ -17,4 +17,5 @@ export * from './invitation-token';
 export * from './permission';
 export * from './resolve-tenant-context';
 export * from './role-permissions';
+export * from './secret-store';
 export * from './session';
