@@ -1,56 +1,18 @@
-import { type App, applicationDefault, getApps, initializeApp } from 'firebase-admin/app';
+import { getServerApp, isEmulated, isFirestoreEmulated } from '@pulseos/auth';
 import { type Firestore, getFirestore } from 'firebase-admin/firestore';
 
 /**
  * Firestore access for server-side code.
  *
- * Two modes, and the difference is deliberate rather than incidental:
+ * The Firebase Admin app itself is bootstrapped in `@pulseos/auth` — Firebase
+ * is the identity provider, and this package already depends on that one, so
+ * putting the bootstrap there avoids a dependency cycle.
  *
- * - When `FIRESTORE_EMULATOR_HOST` is set, the Admin SDK talks to the local
- *   emulator and no credentials are used or required. This is the local and
- *   CI path.
- * - Otherwise the SDK uses Application Default Credentials, which on Cloud Run
- *   means the attached service account. No key file is ever read from disk in
- *   production (§53: secrets come from Secret Manager, not the repository).
- *
- * This module never reads a credential from a request, and must only be
- * imported by server-side code — the Admin SDK bypasses Firestore security
- * rules, so reaching it from the browser would bypass authorization entirely.
+ * Server-side only: the Admin SDK bypasses Firestore security rules, so
+ * reaching it from the browser would bypass authorization entirely.
  */
 
-const APP_NAME = 'pulseos-server';
-
-export function isEmulated(): boolean {
-  return (process.env.FIRESTORE_EMULATOR_HOST ?? '').length > 0;
-}
-
-function resolveProjectId(): string {
-  const projectId =
-    process.env.GOOGLE_CLOUD_PROJECT ??
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ??
-    (isEmulated() ? 'pulseos-local' : undefined);
-
-  if (projectId === undefined) {
-    throw new Error(
-      'GOOGLE_CLOUD_PROJECT is not set. Set it, or set FIRESTORE_EMULATOR_HOST to run against the local emulator.',
-    );
-  }
-
-  return projectId;
-}
-
-function getServerApp(): App {
-  const existing = getApps().find((app) => app.name === APP_NAME);
-  if (existing !== undefined) return existing;
-
-  const projectId = resolveProjectId();
-
-  // The emulator rejects real credentials, and there are none to supply
-  // locally — omitting them is what makes an unauthenticated local run work.
-  return isEmulated()
-    ? initializeApp({ projectId }, APP_NAME)
-    : initializeApp({ projectId, credential: applicationDefault() }, APP_NAME);
-}
+export { isEmulated, isFirestoreEmulated };
 
 let firestore: Firestore | undefined;
 

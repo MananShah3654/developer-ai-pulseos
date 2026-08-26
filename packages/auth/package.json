@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@pulseos/domain": "*",
-    "@pulseos/shared": "*"
+    "@pulseos/shared": "*",
+    "firebase-admin": "^13.6.0"
   }
 }
