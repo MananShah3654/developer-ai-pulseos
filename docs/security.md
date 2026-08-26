@@ -53,6 +53,36 @@ justification:
 | `memberships.create` | Used by org creation and invitation acceptance |
 | `invitations.findByTokenHash` / `save` | The invitee is by definition not yet a member |
 
+## Sessions
+
+The browser signs in with Firebase and receives an ID token. That token is
+posted once to `POST /api/auth/session`, which exchanges it for an httpOnly
+session cookie. The ID token is never persisted anywhere the browser can read
+it back, and no other route accepts one.
+
+- An ID token older than five minutes is refused for exchange, so a token
+  captured earlier cannot be upgraded into a long-lived session.
+- Both `verifyIdToken` and `verifySessionCookie` pass `checkRevoked`, so a
+  revoked session or a disabled account stops working immediately.
+- The cookie is `httpOnly`, `sameSite=lax`, `secure` outside development.
+  `lax` is required for invitation links to work on top-level navigation while
+  still blocking cross-site form posts.
+
+Identity is never derived from a request body, a client-controlled header, or
+a query parameter.
+
+## Tenant enumeration
+
+Every "you cannot get into this organization" outcome returns an **identical**
+response — same status, same error code, same message — whether the
+organization does not exist, the caller has no user record, or the caller is
+simply not a member. A difference in any of those would turn the route into an
+oracle for discovering which organizations exist. A route-level test asserts
+the two responses are byte-identical.
+
+A suspended membership is deliberately distinguishable, because only a former
+member can reach that state and it tells them nothing they did not know.
+
 ## Authorization
 
 Permissions, never role comparisons (§9). The role → permission matrix in
@@ -112,8 +142,10 @@ initializes without them when `FIRESTORE_EMULATOR_HOST` is set.
 
 Tracked, not forgotten:
 
-- Firebase token verification and session cookie handling
 - Rate limiting (§52)
+- Email delivery for invitations — the acceptance link is currently returned
+  in the API response instead of being emailed, which is a visible gap, not a
+  silent one. It must be replaced before any real deployment.
 - Audit logging of important writes (§24)
 - OAuth state validation and webhook signature validation (Milestones 6–7)
 - Upload MIME/size validation (Milestone 8)
