@@ -48,9 +48,6 @@ describe('tenant isolation', () => {
       now: NOW,
     });
 
-    await repos.organizations.create(orgA);
-    await repos.organizations.create(orgB);
-
     const ownerA = createOwnerMembership({
       id: 'mem_a',
       organizationId: orgA.id,
@@ -64,8 +61,8 @@ describe('tenant isolation', () => {
       now: NOW,
     });
 
-    await repos.memberships.create(ownerA);
-    await repos.memberships.create(ownerB);
+    await repos.organizations.createWithOwner(orgA, ownerA);
+    await repos.organizations.createWithOwner(orgB, ownerB);
 
     membershipB = createMembership({
       id: 'mem_b_dev',
@@ -208,16 +205,44 @@ describe('tenant isolation', () => {
     });
 
     it('rejects a duplicate organization slug', async () => {
+      const duplicate = createOrganization({
+        id: 'org_c',
+        name: 'Beta Corp',
+        createdByUserId: 'user_c',
+        now: NOW,
+      });
+
       await expect(
-        repos.organizations.create(
-          createOrganization({
-            id: 'org_c',
-            name: 'Beta Corp',
-            createdByUserId: 'user_c',
+        repos.organizations.createWithOwner(
+          duplicate,
+          createOwnerMembership({
+            id: 'mem_c',
+            organizationId: duplicate.id,
+            userId: 'user_c',
             now: NOW,
           }),
         ),
       ).rejects.toThrowError(/slug/);
+    });
+
+    it('leaves no organization behind when the owner membership conflicts', async () => {
+      const organization = createOrganization({
+        id: 'org_d',
+        name: 'Delta Works',
+        createdByUserId: 'user_b_dev',
+        now: NOW,
+      });
+
+      // Reuse an existing membership id so the membership write fails. The
+      // organization must not survive a failed owner write.
+      await expect(
+        repos.organizations.createWithOwner(organization, {
+          ...membershipB,
+          organizationId: organization.id,
+        }),
+      ).rejects.toThrow();
+
+      expect(await repos.organizations.findBySlug('delta-works')).toBeNull();
     });
 
     it('rejects a duplicate user id', async () => {

@@ -7,7 +7,6 @@ import type {
   MembershipRepository,
   OrganizationRepository,
   Repositories,
-  TransactionRunner,
   UserRepository,
 } from '../repositories/ports';
 
@@ -17,7 +16,8 @@ import type {
  * TEST AND LOCAL DEVELOPMENT ONLY — a clearly labeled adapter, not a stand-in
  * for a real database (AGENT_PROTOCOL: never silently replace a real
  * integration with fake data). Data does not survive a process restart, and
- * `InMemoryTransactionRunner` provides no rollback.
+ * `createWithOwner` here is atomic only because it is single-threaded, not
+ * because anything rolls back.
  *
  * It exists so the tenant-isolation suite can run without infrastructure, and
  * so the Firestore implementations have a reference to match.
@@ -62,9 +62,15 @@ export class InMemoryUserRepository implements UserRepository {
 }
 
 export class InMemoryOrganizationRepository implements OrganizationRepository {
-  constructor(private readonly organizations = new Map<string, Organization>()) {}
+  constructor(
+    private readonly memberships: InMemoryMembershipRepository,
+    private readonly organizations = new Map<string, Organization>(),
+  ) {}
 
-  async create(organization: Organization): Promise<Organization> {
+  async createWithOwner(
+    organization: Organization,
+    ownerMembership: Membership,
+  ): Promise<{ organization: Organization; ownerMembership: Membership }> {
     for (const existing of this.organizations.values()) {
       if (existing.slug === organization.slug) {
         throw conflictError(`Organization slug ${organization.slug} is taken`, {
@@ -74,8 +80,18 @@ export class InMemoryOrganizationRepository implements OrganizationRepository {
       }
     }
 
+    if (ownerMembership.organizationId !== organization.id) {
+      throw conflictError('Owner membership does not belong to the new organization', {
+        code: 'organization.owner_membership_mismatch',
+      });
+    }
+
+    // Membership first: if it conflicts, no organization is left behind.
+    const created = await this.memberships.create(ownerMembership);
+
     this.organizations.set(organization.id, clone(organization));
-    return clone(organization);
+
+    return { organization: clone(organization), ownerMembership: created };
   }
 
   async findBySlug(slug: string): Promise<Organization | null> {
@@ -125,6 +141,12 @@ export class InMemoryMembershipRepository implements MembershipRepository {
   }
 
   async create(membership: Membership): Promise<Membership> {
+    if (this.memberships.has(membership.id)) {
+      throw conflictError(`Membership ${membership.id} already exists`, {
+        code: 'membership.id_taken',
+      });
+    }
+
     const duplicate = await this.findByUserAndOrganization(
       membership.userId,
       membership.organizationId,
@@ -207,19 +229,13 @@ export class InMemoryInvitationRepository implements InvitationRepository {
   }
 }
 
-/** No isolation and no rollback — see the file-level warning. */
-export class InMemoryTransactionRunner implements TransactionRunner {
-  async run<T>(fn: () => Promise<T>): Promise<T> {
-    return fn();
-  }
-}
-
 export function createInMemoryRepositories(): Repositories {
+  const memberships = new InMemoryMembershipRepository();
+
   return {
     users: new InMemoryUserRepository(),
-    organizations: new InMemoryOrganizationRepository(),
-    memberships: new InMemoryMembershipRepository(),
+    organizations: new InMemoryOrganizationRepository(memberships),
+    memberships,
     invitations: new InMemoryInvitationRepository(),
-    transactions: new InMemoryTransactionRunner(),
   };
 }

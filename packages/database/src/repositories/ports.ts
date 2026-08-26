@@ -34,9 +34,20 @@ export interface UserRepository {
 export interface OrganizationRepository {
   /**
    * @precontext Organization creation necessarily precedes membership in it.
-   * The caller must create the OWNER membership in the same transaction.
+   *
+   * Atomic: the organization and its OWNER membership are written together,
+   * or neither is. A half-created organization would have no owner and would
+   * therefore be unreachable by anyone, including the person who created it.
+   *
+   * This is a single method rather than two calls inside a generic
+   * transaction port because Firestore transactions require the transaction
+   * handle to be threaded into every read and write; a `run(fn)` wrapper
+   * that cannot do so would provide no atomicity while appearing to.
    */
-  create(organization: Organization): Promise<Organization>;
+  createWithOwner(
+    organization: Organization,
+    ownerMembership: Membership,
+  ): Promise<{ organization: Organization; ownerMembership: Membership }>;
 
   /**
    * @precontext Resolves a URL slug to an organization so that membership
@@ -91,21 +102,9 @@ export interface InvitationRepository {
   update(ctx: TenantContext, invitation: Invitation): Promise<Invitation>;
 }
 
-/**
- * Atomicity port. Organization creation must write the organization and its
- * OWNER membership together — a half-created org would be unreachable.
- *
- * The Firestore implementation maps this to a batched write/transaction; the
- * in-memory implementation simply runs the callback.
- */
-export interface TransactionRunner {
-  run<T>(fn: () => Promise<T>): Promise<T>;
-}
-
 export interface Repositories {
   users: UserRepository;
   organizations: OrganizationRepository;
   memberships: MembershipRepository;
   invitations: InvitationRepository;
-  transactions: TransactionRunner;
 }
