@@ -13,7 +13,13 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
 
   // Internal packages ship as TypeScript source rather than a build artifact.
-  transpilePackages: ['@pulseos/shared'],
+  transpilePackages: [
+    '@pulseos/application',
+    '@pulseos/auth',
+    '@pulseos/database',
+    '@pulseos/domain',
+    '@pulseos/shared',
+  ],
 };
 
 export default nextConfig;
