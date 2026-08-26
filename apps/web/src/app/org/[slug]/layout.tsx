@@ -1,8 +1,9 @@
+import { can } from '@pulseos/auth';
+import { AppError } from '@pulseos/shared';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
-import { AppError } from '@pulseos/shared';
-
+import { type NavItem, OrgNav } from '@/components/org-nav';
 import { requireTenantContext } from '@/server/request-context';
 
 /**
@@ -22,10 +23,23 @@ export default async function OrganizationLayout({
   const { slug } = await params;
 
   let organizationName: string;
+  let items: NavItem[];
+  let roleLabel: string;
 
   try {
-    const { organization } = await requireTenantContext(slug);
+    const { organization, ctx } = await requireTenantContext(slug);
+
     organizationName = organization.name;
+    roleLabel = ctx.roles.join(' · ');
+
+    // Driven by permissions rather than role names, so the nav follows the
+    // matrix in @pulseos/auth automatically.
+    items = [
+      { href: `/org/${slug}`, label: 'Overview' },
+      ...(can(ctx, 'work.read') ? [{ href: `/org/${slug}/work`, label: 'Work' }] : []),
+      ...(can(ctx, 'project.read') ? [{ href: `/org/${slug}/projects`, label: 'Projects' }] : []),
+      ...(can(ctx, 'members.read') ? [{ href: `/org/${slug}/members`, label: 'Members' }] : []),
+    ];
   } catch (error) {
     const category = AppError.isAppError(error) ? error.category : 'INTERNAL_ERROR';
 
@@ -33,7 +47,7 @@ export default async function OrganizationLayout({
       redirect(`/sign-in?next=/org/${slug}`);
     }
 
-    // Authorization failures render as "not found" in the UI, matching the
+    // Authorization failures render as "not available" in the UI, matching the
     // API's refusal to confirm that an organization exists.
     return (
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-3 px-6">
@@ -50,21 +64,8 @@ export default async function OrganizationLayout({
 
   return (
     <div className="min-h-screen">
-      <header className="border-b">
-        <nav className="mx-auto flex max-w-4xl items-center gap-4 px-6 py-3 text-sm">
-          <Link href={`/org/${slug}`} className="font-medium">
-            {organizationName}
-          </Link>
-          <Link
-            href={`/org/${slug}/members`}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            Members
-          </Link>
-        </nav>
-      </header>
-
-      <div className="mx-auto max-w-4xl px-6 py-8">{children}</div>
+      <OrgNav organizationName={organizationName} items={items} roleLabel={roleLabel} />
+      <div className="mx-auto max-w-5xl px-6 py-8">{children}</div>
     </div>
   );
 }
