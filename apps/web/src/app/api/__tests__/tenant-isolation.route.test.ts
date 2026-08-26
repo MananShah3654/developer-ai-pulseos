@@ -189,9 +189,7 @@ describe('cross-tenant access through the API', () => {
     it('does not reveal other organizations through the switcher', async () => {
       asAuthUid('session_owner_a');
 
-      const body = (await (
-        await organizationsRoute.GET()
-      ).json()) as {
+      const body = (await (await organizationsRoute.GET()).json()) as {
         organizations: { slug: string }[];
       };
 
