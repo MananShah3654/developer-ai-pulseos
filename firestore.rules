@@ -1,0 +1,16 @@
+rules_version = '2';
+
+// PulseOS locks all direct client access to Firestore.
+//
+// Every read and write goes through the server (§47: UI -> route handler ->
+// auth -> tenant context -> authorization -> service -> repository), using the
+// Admin SDK, which bypasses these rules. A browser holding a Firebase ID token
+// must not be able to reach tenant data directly — that path would skip
+// authorization entirely.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

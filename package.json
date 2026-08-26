@@ -22,13 +22,16 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "emulators": "firebase emulators:start --only firestore,auth",
+    "test:integration": "firebase emulators:exec --only firestore,auth \"vitest run\""
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
     "eslint": "^9.39.0",
     "eslint-config-next": "16.3.1",
     "eslint-config-prettier": "^10.1.8",
+    "firebase-tools": "^14.0.0",
     "next": "16.3.1",
     "prettier": "^3.9.6",
     "typescript": "^6.0.3",
