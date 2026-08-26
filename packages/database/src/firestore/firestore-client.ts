@@ -48,3 +48,12 @@ export const COLLECTIONS = {
    */
   organizationSlugs: 'organizationSlugs',
 } as const;
+
+/** Work-system collections (§14). */
+export const WORK_COLLECTIONS = {
+  projects: 'projects',
+  projectMembers: 'projectMembers',
+  workItems: 'workItems',
+  requirements: 'requirements',
+  releases: 'releases',
+} as const;
