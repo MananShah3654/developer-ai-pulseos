@@ -87,6 +87,24 @@ docker run --rm -p 8080:8080 -e PORT=8080 pulseos-web
 The image is Cloud Run compatible: listens on `$PORT`, stateless, runs as a
 non-root user, handles SIGTERM, and exposes `/api/health`.
 
+## Local Firebase
+
+Firestore and Firebase Auth run locally through the **Firebase Emulator
+Suite** — no GCP project and no credentials are needed to develop or to run
+the tests.
+
+```bash
+npm run emulators          # Firestore :8080, Auth :9099, UI :4000
+npm run test:integration   # starts the emulators, runs the full suite
+```
+
+The emulators require a **Java runtime**; `npm test` does not, and integration
+tests skip themselves when `FIRESTORE_EMULATOR_HOST` is unset.
+
+Direct client access to Firestore is denied by
+[firestore.rules](firestore.rules): all access goes through the server, which
+uses the Admin SDK. See [docs/security.md](docs/security.md).
+
 ## Environment variables
 
 [.env.example](.env.example) lists every expected variable, grouped by

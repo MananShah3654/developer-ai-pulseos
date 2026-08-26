@@ -26,22 +26,25 @@ Milestone 1, tasks 1–4 (pure layers, no infrastructure required):
   `authorize(ctx, permission, resource?)`, `assertTenantOwned()`
 - `@pulseos/database` — repository interfaces plus in-memory implementations
   and the repository-level tenant-isolation suite
+- `@pulseos/database` — Firestore implementations behind those interfaces,
+  the Firebase emulator setup, deny-all `firestore.rules`, and emulator-backed
+  integration tests
 
 ## Implement Now
 
-Blocked pending two decisions (see the plan in the session, or ask):
+Decided: Firebase runs locally through the **emulator suite** — no GCP project
+and no credentials needed for development or CI.
 
-1. Firebase/Firestore locally — emulator suite, or a real Firebase project?
-2. Organization routing — path-scoped `/org/{slug}`, or session-pinned?
+Still open: **organization routing** — path-scoped `/org/{slug}` or
+session-pinned active org? This shapes the web layer only.
 
-Once answered:
+Next:
 
-- Firestore repository implementations behind the existing interfaces
 - Firebase token verification, session cookie, `resolveTenantContext()`
 - Organization creation and invitation flows in `@pulseos/application`
-- Auth pages and the base layout shell in `apps/web`
+- Auth pages and the base layout shell in `apps/web` (needs the routing answer)
 - Route-level cross-tenant isolation suite (the milestone exit criterion)
-- `SecretStore` abstraction (§53) and deny-all `firestore.rules`
+- `SecretStore` abstraction (§53)
 
 ## Do Not Touch
 
