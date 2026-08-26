@@ -1,9 +1,12 @@
 /**
  * @pulseos/application
  *
- * Application services orchestrating domain logic, repositories, and ports. Entry point for route handlers.
+ * Application services: the layer route handlers call (§47).
  *
- * Intentionally empty in Milestone 0 — this package exists to fix the
- * architectural boundary before any code depends on it.
+ * Every tenant-scoped service takes a TenantContext and calls authorize()
+ * before touching a repository. Route handlers must not reach past this layer
+ * into @pulseos/database.
  */
-export {};
+
+export * from './ports';
+export * from './services';
