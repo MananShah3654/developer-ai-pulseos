@@ -47,6 +47,34 @@ jobs:
       - name: Build
         run: npm run build
 
+  integration:
+    name: Firestore integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: verify
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # The Firestore and Auth emulators run on the JVM.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Starts the emulators, runs the full suite against them, then stops
+      # them. No GCP project and no credentials are involved.
+      - name: Integration tests
+        run: npm run test:integration
+
   docker:
     name: Docker image builds
     runs-on: ubuntu-latest
