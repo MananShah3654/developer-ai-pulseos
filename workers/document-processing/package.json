@@ -10,5 +10,16 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pulseos/ai": "*",
+    "@pulseos/application": "*",
+    "@pulseos/auth": "*",
+    "@pulseos/database": "*",
+    "@pulseos/domain": "*",
+    "@pulseos/events": "*",
+    "@pulseos/shared": "*",
+    "@pulseos/storage": "*",
+    "unpdf": "^1.8.1"
   }
 }

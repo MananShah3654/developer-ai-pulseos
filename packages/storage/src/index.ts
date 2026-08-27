@@ -2,8 +2,9 @@
  * @pulseos/storage
  *
  * Cloud Storage abstraction for files, PDFs, screenshots, and recordings (§15).
- *
- * Intentionally empty in Milestone 0 — this package exists to fix the
- * architectural boundary before any code depends on it.
  */
-export {};
+
+export * from './gcs-object-storage';
+export * from './local-disk-object-storage';
+export * from './object-storage';
+export * from './select-object-storage';

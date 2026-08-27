@@ -2,11 +2,11 @@
 
 ## Module
 
-Milestone 3 — Admin / Owner Command Center
+Milestone 11 — QA
 
 ## Goal
 
-Not yet started. See `docs/milestones/milestone-03-admin-owner-command-center.md`.
+Not yet started. See `docs/milestones/milestone-11-qa.md`.
 
 ## Already Done
 
@@ -26,18 +26,75 @@ transitions; work-system repositories; project and work-item services and API
 routes; role-aware navigation and dashboards; labeled demo data; and the
 work-system isolation suite.
 
+**Milestone 3 — Admin / Owner Command Center** (complete): deterministic risk
+engine, Attention Inbox, and Team Workload in `@pulseos/domain`; the
+`/org/[slug]/command-center` page — now also showing Milestone 10's real
+delivery signals and commitment risk.
+
+**Milestone 4 — Developer Focus Cockpit** (complete): explainable priority
+engine (`rankWorkItemsForDeveloper` → `WorkRecommendation`) in
+`@pulseos/domain`; the `/org/[slug]/focus` page.
+
+**Milestone 5 — AI Foundation** (complete): `AgentRun`/`Approval`/
+`AuditLogEntry` entities with repositories; `AIModelProvider` abstraction
+(`AnthropicProvider` real-but-unverified-live, `MockAIModelProvider` runs
+here); the Action Policy Engine (`classifyAction`); the orchestrator
+(`askAi`) enforcing the full §18 contract in code; the read-only tool set;
+layered context retrieval; the `/org/[slug]/ai` page.
+
+**Milestone 6 — Jira** (complete): `IntegrationAccount`, `JiraProjectMapping`,
+`JiraIssueSnapshot` entities; `JiraService` with `JiraCloudService`
+(real-but-unverified-live) and `MockJiraService` (runs here); duplicate
+detection; the write path (`proposeJiraAction` → `Approval` →
+`decideApproval` → `executeApproval`), idempotent by construction; the
+`/org/[slug]/integrations` and `/org/[slug]/approvals` pages.
+
+**Milestone 7 — GitHub** (complete): `GitHubRepository`, `GitHubEvent`
+(deliveryId-keyed idempotency), `PullRequestSnapshot` entities; `GitHubService`
+with `GitHubAppService` (real JWT-signed App auth, unverified live) and
+`MockGitHubService`; `verifyGitHubWebhookSignature` (real, fully verified —
+pure crypto, no external system); `extractJiraKeys` deterministic correlation
+(§29); `POST /api/webhooks/github`, tested at the route level for signature
+rejection and idempotent redelivery.
+
+**Milestone 8 — Document Upload** (complete): `Document`/`DocumentExtraction`
+entities; `ObjectStorage` (`GcsObjectStorage` real-but-unverified-live,
+`LocalDiskObjectStorage` runs here); real PDF per-page text extraction via
+`unpdf` (pure JS, fully verified — no external system); deterministic
+keyword-based extraction draft; `work.createFromDocument` wired into the same
+Action Policy Engine/Approval path as Milestone 6; `/org/[slug]/documents`.
+
+**Milestone 9 — Meeting Intelligence** (complete): `Meeting` (segments
+embedded, same reasoning as `AgentStep`), `Commitment` entities;
+`TranscriptionProvider` abstraction — no real vendor is named anywhere in the
+architecture or `.env.example`, so only `MockTranscriptionProvider` exists
+(a real adapter would be inventing an unrequested integration, not filling a
+scaffolded one); `work.createFromMeeting` approval path; commitments recorded
+directly (no approval needed — a record of what was said, not a write);
+`/org/[slug]/meetings`. The core demo scenario (§4/§58) — meeting → bug
+proposal → approval → Jira issue → developer's #1 focus — passes as one E2E
+test composing Milestones 4/6/9.
+
+**Milestone 10 — Risk + Focus Intelligence** (complete): `computeDeliverySignals`
+(§30 — AT_RISK/REVIEW_WAITING/SUGGEST_READY_FOR_QA/QA_ASSIGNMENT_NEEDED/
+ESCALATION_NEEDED) now consumes real `PullRequestSnapshot` data from
+Milestone 7; `assessCommitmentRisk` consumes real `Commitment` data from
+Milestone 9; `explainDeliverySignals` narrates deterministic reasons via
+`AIModelProvider.generateText` — never invents beyond the reasons handed to
+it. No new UI surfaces — wired into the existing Command Center page.
+
 ## Implement Now
 
-Nothing in progress. Milestone 3 has not been started.
+Nothing in progress. Milestone 11 has not been started.
 
 ## Do Not Touch
 
-- AI, Jira, GitHub (Milestones 5+)
-- Production deployment
+- QA workspace (Milestone 11)
+- Production deployment (Milestone 12)
 
 ## Next
 
-Milestone 3 — Admin / Owner Command Center.
+Milestone 11 — QA.
 
 ---
 
@@ -49,10 +106,43 @@ These are real and should be closed before any deployment:
    development machine, and no git remote exists, so CI has never run either.
 2. **Firestore integration tests have never executed** — they require a Java
    runtime for the emulator, which is not installed. They skip loudly. Every
-   Firestore repository is therefore unverified against a real Firestore.
+   Firestore repository is therefore unverified against a real Firestore —
+   including the fourteen added in Milestones 5-10.
 3. **Invitations are not emailed.** The acceptance link is returned in the API
    response instead. Deliberately visible, not silent.
-4. **No audit logging or rate limiting yet** (§24, §52).
+4. **No rate limiting yet** (§52). Audit logging is real as of Milestone 5.
+5. **Real external adapters are unverified live**: `AnthropicProvider`,
+   `JiraCloudService`/Jira OAuth, `GitHubAppService`/GitHub App auth,
+   `GcsObjectStorage`. None have credentials configured in this environment,
+   so the labelled mock adapter is what actually runs for each — exactly as
+   `.env.example` documents. `EnvSecretStore` also cannot persist a token
+   obtained at OAuth callback time (it only reads from the environment by
+   design) — a Secret-Manager-backed `SecretStore` (Milestone 12) is required
+   before the real Jira OAuth path can complete.
+6. **No real transcription vendor is chosen.** Unlike the adapters above,
+   there is no named vendor or scaffolded credential for speech-to-text
+   anywhere in the architecture doc or `.env.example` — `MockTranscriptionProvider`
+   is the only implementation, and it works by treating an upload as a
+   plain-text transcript rather than performing real speech recognition.
+   Choosing a vendor is a product decision, not something to invent here.
+7. **`ActionMode` (SUGGEST/ASSISTED/AUTONOMOUS) is not yet configurable
+   per-organization.** `classifyAction` implements §22's fixed "Initial
+   policy" table only.
+8. **Local `npm run lint`/`typecheck` can exceed Node's default heap** once
+   run across the full monorepo (18 workspaces, type-aware — up from 11 at
+   Milestone 6). Every package lints/typechecks clean individually;
+   `NODE_OPTIONS=--max-old-space-size=6144` (or more) resolves it for a
+   full-repo run. CI's actual behavior is unverified (gap #1 — CI has never
+   run).
+9. **§30's REVIEW_WAITING rule is simplified.** The real rule is "PR open +
+   checks passed + review pending past threshold"; this implementation drops
+   the "checks passed" precondition because Milestone 7's webhook handler
+   only processes `pull_request` and `push` events, not `check_run`/
+   `pull_request_review` — there is no real checks/review data to condition
+   on, and fabricating it would violate §40's "never claim certainty beyond
+   available data."
 
-Milestones 1 and 2 changed authentication, authorization and multi-tenancy, so
-they require human approval before merge (AGENT_PROTOCOL.md, architecture §68).
+Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
+Milestone 6 added OAuth and a real external write path; Milestone 7 added a
+second OAuth/App-auth flow and a public webhook endpoint — all require human
+approval before merge (AGENT_PROTOCOL.md, architecture §68).

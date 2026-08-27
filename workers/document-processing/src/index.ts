@@ -1,9 +1,9 @@
 /**
  * @pulseos/worker-document-processing
  *
- * Background worker for document parsing and extraction (§32). Deploys as a separate Cloud Run service later.
- *
- * Intentionally empty in Milestone 0 — this package exists to fix the
- * architectural boundary before any code depends on it.
+ * Document parsing and extraction (§32). Milestone 8.
  */
-export {};
+
+export * from './deterministic-extraction';
+export * from './extract-text';
+export * from './process-document';

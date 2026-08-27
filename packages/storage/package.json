@@ -10,5 +10,10 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pulseos/auth": "*",
+    "@pulseos/shared": "*",
+    "firebase-admin": "^13.6.0"
   }
 }

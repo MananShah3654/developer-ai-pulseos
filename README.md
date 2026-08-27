@@ -3,39 +3,271 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestone 0 — Foundation.** Project skeleton only.
-> No authentication, tenancy, or product features yet; those begin at
-> [Milestone 1](docs/milestones/milestone-01-identity-and-tenancy.md).
+> **Current state: Milestones 0–10 complete.** Sign up, create an org, create
+> projects and work items, move them through a server-enforced workflow.
+> Owner/Manager get a Command Center with deterministic risk, real GitHub
+> delivery signals, commitment risk, and an AI narration layer that only
+> explains real facts. Developer/QA get a Focus Cockpit with an explainable
+> ranking. Ask the AI a grounded question, or upload a document or a meeting
+> recording — either produces evidence-linked proposals a manager approves
+> before anything real is created, the same approval path Jira writes and
+> GitHub correlation already use. The platform's core demo scenario — meeting
+> → bug proposal → approval → Jira issue → developer's #1 focus — runs
+> end to end as one test.
+>
+> No real Jira, GitHub App, Anthropic, or transcription credentials are
+> configured in this environment, so labelled mock adapters run in their
+> place — real code behind each (transcription is the one exception: no
+> vendor was ever named to build a real adapter for). QA is next —
+> [Milestone 11](docs/milestones/milestone-11-qa.md).
+
+## What we set out to achieve
+
+PulseOS is not another Jira clone and not a chat-only assistant. It is an
+**AI execution layer for a company** — the layer that sits above the tools a
+team already uses and keeps four questions continuously answered:
+
+> **What happened? · Why does it matter? · What should happen next? · Who needs to act?**
+
+The north star is not the number of AI features (architecture §72). It is:
+
+> **How quickly can a person understand what matters and cause the correct
+> work to happen?**
+
+Each role gets the same platform pointed at a different question — Owner
+_"what needs me?"_, Manager _"what is at risk and how do I recover it?"_,
+Product Owner _"what should become product work?"_, Developer _"what should I
+do now, and why?"_, QA _"what is ready, what should I verify, what failed?"_
+
+And it has to be usable by someone who can use WhatsApp but does not
+understand Jira (§1, §45).
+
+### The one flow that defines success
+
+Breadth is explicitly subordinate to making this single vertical slice work
+end to end (§4):
+
+```text
+Manager uploads a meeting recording / PDF
+      ↓  AI extracts requirements, bugs, tasks, decisions, commitments
+      ↓  Existing internal work + Jira searched for duplicates
+      ↓  AI proposes work — a human reviews and approves
+      ↓  Jira issue created or an existing one updated
+      ↓  Developer sees the task, already prioritized and explained
+      ↓  GitHub PRs/commits/checks correlate to it automatically
+      ↓  QA receives ready-to-test work with its evidence attached
+      ↓  Manager's dashboard reflects real progress and risk
+      ↓  AI can explain the whole chain, with evidence, on request
+```
+
+The value is in the **chain** — evidence → decision → work → code → QA →
+outcome — not in any single step of it.
+
+### The rules we decided not to break
+
+These constraints shaped the architecture before any feature did, and the
+first three are already enforced in code and tests today:
+
+- **Internal entities are the source of truth.** A Jira issue is one possible
+  external projection of a `WorkItem`, never the record itself (§11).
+- **Authorization is server-side and permission-based**, never a role
+  comparison scattered through the UI — and the AI gets no path around it
+  (§9, §47).
+- **Tenants are invisible to each other**, including through timing or error
+  differences that would let one organization's existence be inferred (§7).
+- **AI proposes; humans approve.** An action policy engine (§22) separates
+  what an agent may do alone (read, summarize, classify, extract, draft) from
+  what needs approval (create/update Jira, reassign people, change priority or
+  deadlines, external communication) from what it may never do automatically
+  (delete issues or projects, remove users, change permissions, merge to
+  production, deploy, expose secrets).
+- **Every agent run is auditable** — observe → understand → plan → ask →
+  execute → verify → monitor, with the evidence retained (§18, §24).
+- **Never fake an integration.** With no credentials, a clearly labeled demo
+  adapter — never a mock pretending to be production (§0).
+
+Deliberately **not** in scope for the MVP (§70): Kubernetes, microservice
+decomposition, a vector database, Slack/Teams/WhatsApp, a mobile app, CRM or
+marketing suites, autonomous deploys, autonomous code merging, and anything
+resembling employee surveillance.
+
+## Where that plan stands
+
+Twelve milestones, built one vertical slice at a time. Eleven are done — the
+whole vertical slice from §4 works end to end: evidence in (documents,
+meetings), work proposed, approved, pushed to Jira, correlated with GitHub,
+and risk explained from real signals.
+
+| Milestone                                                                                     | Delivers                                            | Status         |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------- | -------------- |
+| [0 — Foundation](docs/milestones/milestone-00-foundation.md)                                  | Monorepo, package boundaries, Docker, CI            | ✅ Complete    |
+| [1 — Identity & Tenancy](docs/milestones/milestone-01-identity-and-tenancy.md)                | Auth, orgs, invitations, RBAC, isolation            | ✅ Complete    |
+| [2 — Core Work System](docs/milestones/milestone-02-core-work-system.md)                      | Projects, work items, enforced transitions          | ✅ Complete    |
+| [3 — Owner Command Center](docs/milestones/milestone-03-admin-owner-command-center.md)        | Risk/blockers/decisions view — deterministic, no AI | ✅ Complete    |
+| [4 — Developer Focus Cockpit](docs/milestones/milestone-04-developer-focus-cockpit.md)        | "What do I do now, and why"                         | ✅ Complete    |
+| [5 — AI Foundation](docs/milestones/milestone-05-ai-foundation.md)                            | Model abstraction, agent contract, policy, audit    | ✅ Complete    |
+| [6 — Jira](docs/milestones/milestone-06-jira.md)                                              | Two-way sync, duplicate detection, real approvals   | ✅ Complete    |
+| [7 — GitHub](docs/milestones/milestone-07-github.md)                                          | Webhooks, PR/commit ↔ work-item correlation         | ✅ Complete    |
+| [8 — Document Upload](docs/milestones/milestone-08-document-upload.md)                        | PDF → evidence-linked proposals                     | ✅ Complete    |
+| [9 — Meeting Intelligence](docs/milestones/milestone-09-meeting-intelligence.md)              | Recordings → decisions, commitments, work           | ✅ Complete    |
+| [10 — Risk & Focus Intelligence](docs/milestones/milestone-10-risk-and-focus-intelligence.md) | Real signals feed risk; AI explains, never invents  | ✅ Complete    |
+| [11 — QA](docs/milestones/milestone-11-qa.md)                                                 | QA workspace, failed test → evidenced bug           | ⬜ Next        |
+| [12 — Production Hardening](docs/milestones/milestone-12-production-hardening.md)             | Observability, cost controls, security pass         | ⬜ Not started |
+
+The full §4 chain — evidence → decision → work → code → QA → outcome — now
+runs; only the QA leg and production hardening remain.
+
+Current state and carried-forward gaps are tracked in
+[docs/CURRENT_TASK.md](docs/CURRENT_TASK.md).
+
+### What works today
+
+**Identity and tenancy (Milestone 1)**
+
+- Email/password and Google sign-in through Firebase.
+- The browser's Firebase ID token is exchanged **once** for an httpOnly
+  session cookie; every later request authenticates from that cookie.
+- Organizations, memberships, and invitations. The creator becomes `OWNER`
+  atomically with the organization.
+- Invitations store only a hash of their token, expire after 7 days, and
+  require the accepting account's email to match the invited address.
+- Permission-based RBAC — `authorize(ctx, permission, resource?)`, never
+  scattered role comparisons. An ESLint rule enforces that mechanically.
+- Every "you cannot access this organization" outcome returns an identical
+  response, so the API cannot be used to discover which organizations exist.
+
+**Core work system (Milestone 2)**
+
+- `Project`, `ProjectMember`, `WorkItem`, `Requirement`, `Release` as
+  first-class internal entities — a Jira issue is one possible external
+  projection, never the source of truth.
+- Status transitions (`BACKLOG → TODO → IN_PROGRESS → … → DONE`) enforced
+  **server-side**. An API client that never renders a page is held to the same
+  table, and a rejected transition leaves the item untouched.
+- Role-aware navigation and dashboards. Owner/manager roles get an
+  organization-wide view; delivery roles get their own work. Both branch on
+  permissions, not role names.
+- Clearly labeled demo data (`[demo]` prefix), seedable in local development
+  only.
+
+**Owner Command Center (Milestone 3)**
+
+- A deterministic risk engine (§40) — due date, status, and blocker age (via
+  `updatedAt`) computed into `ON_TRACK` / `AT_RISK` / `ESCALATE` per item,
+  rolled up to a project-level signal. No AI; every reason is a real fact.
+- Attention Inbox (§39) — `NEEDS_ACTION` / `WAITING` / `FYI`, deduplicated:
+  one entry per item, in its single most urgent category.
+- Team Pulse (§42) — active items, blockers, and overdue counts per
+  assignee. Explicitly never keyboard/mouse/screen tracking.
+- `/org/[slug]/command-center`, gated on `work.change_priority` (the same
+  permission the Overview page already uses to distinguish oversight from
+  focus roles).
+
+**Developer Focus Cockpit (Milestone 4)**
+
+- An explainable priority engine (§41) — `rankWorkItemsForDeveloper` returns
+  `WorkRecommendation { workItemId, rank, reasons[] }`, never an opaque
+  score. The UI renders the reasons.
+- `/org/[slug]/focus`: Current Focus, Ordered Day, Work Memory, and Relevant
+  Requirement built from real data; Meeting Evidence, Code Signals,
+  PR/Review State, and My AI Teammate are clearly labeled placeholders
+  blocked on Milestones 7 and 9.
+
+**AI Foundation (Milestone 5)**
+
+- The Agent Execution Contract (§18) enforced in code, not just prompted:
+  `recordAgentStep` refuses an out-of-order or skipped step, so
+  OBSERVE→UNDERSTAND→PLAN→AUTHORIZE→POLICY CHECK→APPROVAL IF
+  REQUIRED→EXECUTE→VERIFY→AUDIT→FOLLOW UP happens in that order or not at
+  all.
+- The Action Policy Engine (§22) — `classifyAction` — with the fixed
+  AUTO_ALLOWED / REQUIRES_APPROVAL / FORBIDDEN table, wired now so Milestone
+  6 plugs into it rather than bolting policy on afterward.
+- `AIModelProvider` abstraction with a real `AnthropicProvider` (plain
+  `fetch`, no SDK dependency) and a labelled `MockAIModelProvider` that
+  invents nothing — it validates a deterministically-built draft against the
+  caller's Zod schema rather than faking language understanding. The mock is
+  what actually runs here; no `ANTHROPIC_API_KEY` is configured.
+- `/org/[slug]/ai` — ask a grounded question ("what's blocked?", "who's
+  overloaded?") and get an answer traced to real tool calls, with the full
+  `AgentRun` audit trail visible inline.
+
+**Jira (Milestone 6)**
+
+- `JiraService` — search/get/create/update/assign/comment/transition, typed
+  methods only; there is no `deleteIssue` method at all, the strongest way to
+  keep delete forbidden. A real `JiraCloudService` (OAuth 3LO + REST v3) and
+  a labelled `MockJiraService` both implement it; the mock is what actually
+  runs here — no registered Atlassian OAuth app in this environment.
+- Deterministic duplicate detection (§27) — token-overlap title similarity,
+  no vector DB, before every proposed create.
+- The write path: `proposeJiraAction` always produces a `PENDING` `Approval`
+  — a Jira write never executes from the orchestrator directly. A human
+  decides in `/org/[slug]/approvals`; approving executes immediately and is
+  idempotent by construction (`Approval.executedAt` is a write-once guard
+  checked _before_ the Jira call, not after).
+- `/org/[slug]/integrations` — connect Jira (mock or real OAuth) and map
+  projects to Jira project keys.
+
+### Verified by tests
+
+269 passing tests, including two suites written as attacks rather than
+features, plus an end-to-end test of the platform's core demo scenario
+(meeting → bug proposal → approval → Jira issue → developer's #1 focus):
+
+- **Cross-tenant isolation** at the route level — an Org A session cannot read
+  or write Org B's members, invitations, projects, or work items through any
+  API path; rejected writes are followed by a read proving the target is
+  unchanged.
+- **Tenant enumeration** — responses for a real organization and a nonexistent
+  one are byte-identical.
+- **Transition enforcement** — an illegal status change requested directly
+  through the API is rejected with `CONFLICT`.
 
 ## Requirements
 
 - Node.js 22 (see [.nvmrc](.nvmrc))
 - npm 10+
+- A Java runtime — only for the Firebase emulators and integration tests
 
 ## Getting started
 
 ```bash
 npm install
-cp .env.example .env.local   # placeholders only; fill in locally
-npm run dev                  # http://localhost:3000
+cp .env.example apps/web/.env.local   # placeholders only; fill in locally
+npm run emulators                     # in one terminal (needs Java)
+npm run dev                           # in another → http://localhost:3000
 ```
+
+`apps/web/.env.local`, not the repo root: `next dev`/`next build` run with
+`apps/web` as their working directory (`npm run dev` delegates to
+`npm run dev --workspace @pulseos/web`), and Next.js only auto-loads
+`.env.local` from wherever it's actually invoked from. A root-level
+`.env.local` is silently ignored by the app itself — nothing in this repo
+loads it from there.
+
+Then: sign up → create an organization → **Projects → Add demo data** to
+populate the §59 demo project, or create your own project and work items.
 
 Health endpoint: <http://localhost:3000/api/health>
 
 ## Scripts
 
-| Command             | Description                       |
-| ------------------- | --------------------------------- |
-| `npm run dev`       | Run the web app in development    |
-| `npm run build`     | Production build of the web app   |
-| `npm start`         | Serve the production build        |
-| `npm run lint`      | ESLint across every workspace     |
-| `npm run typecheck` | `tsc --noEmit` in every workspace |
-| `npm test`          | Vitest, whole repository          |
-| `npm run format`    | Prettier write                    |
+| Command                    | Description                                       |
+| -------------------------- | ------------------------------------------------- |
+| `npm run dev`              | Run the web app in development                    |
+| `npm run build`            | Production build of the web app                   |
+| `npm start`                | Serve the production build                        |
+| `npm run lint`             | ESLint across every workspace                     |
+| `npm run typecheck`        | `tsc --noEmit` in every workspace                 |
+| `npm test`                 | Vitest — integration tests skip without emulators |
+| `npm run test:integration` | Starts the emulators, runs the full suite         |
+| `npm run emulators`        | Firestore :8080, Auth :9099, UI :4000             |
+| `npm run format`           | Prettier write                                    |
 
-CI runs lint, typecheck, test, build, and a Docker image build on every push
-and pull request — see [.github/workflows/ci.yml](.github/workflows/ci.yml).
+CI runs lint, typecheck, test, emulator-backed integration tests, and a Docker
+image build on every push and pull request — see
+[.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ## Layout
 
@@ -44,25 +276,24 @@ are consumed as TypeScript source — there is no per-package build step.
 
 ```text
 apps/web                     Next.js App Router application
-packages/domain              Entities, value objects, state transitions
-packages/application         Application services / orchestration
-packages/database            Repository interfaces + Firestore implementations
-packages/auth                Authentication, tenant context, RBAC
-packages/ai                  Model abstraction, agent contract, tools
-packages/events              Domain events, Pub/Sub abstraction
-packages/storage             Cloud Storage abstraction
-packages/ui                  Shared presentational components
-packages/validation          Shared input validation schemas
-packages/observability       Structured logging, correlation ids
-packages/shared              Dependency-free cross-cutting primitives
-packages/integrations/jira   Jira adapter
-packages/integrations/github GitHub adapter
-workers/*                    Background services (future Cloud Run services)
+packages/domain              Entities, value objects, state transitions   ← implemented
+packages/application         Application services / orchestration         ← implemented
+packages/database            Repository interfaces + Firestore impls      ← implemented
+packages/auth                Authentication, tenant context, RBAC         ← implemented
+packages/shared              Dependency-free cross-cutting primitives     ← implemented
+packages/ai                  Model abstraction, agent contract, tools     (stub)
+packages/events              Domain events, Pub/Sub abstraction           (stub)
+packages/storage             Cloud Storage abstraction                    (stub)
+packages/ui                  Shared presentational components             (stub)
+packages/validation          Shared input validation schemas              (stub)
+packages/observability       Structured logging, correlation ids          (stub)
+packages/integrations/jira   Jira adapter                                 (stub)
+packages/integrations/github GitHub adapter                               (stub)
+workers/*                    Background services (future Cloud Run)       (stub)
 docs                         Architecture, milestones, implementation notes
 ```
 
-Every package outside `apps/web` and `packages/shared` is currently an empty
-boundary stub. The layering rule (architecture §47) is:
+The layering rule (architecture §47) is:
 
 ```text
 UI → Route/Server Action → Auth → Tenant Context → Authorization
@@ -70,12 +301,35 @@ UI → Route/Server Action → Auth → Tenant Context → Authorization
 ```
 
 React components must never call Firestore, Jira, or GitHub directly.
+`@pulseos/database` and `@pulseos/auth` are server-only — the Admin SDK
+bypasses Firestore security rules.
 
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript 6 · Tailwind CSS 4 ·
 shadcn/ui · Vitest · ESLint 9 · Docker/Cloud Run · Firestore · Pub/Sub ·
 Cloud Storage · Firebase Auth.
+
+TypeScript is pinned to 6.x (`typescript-eslint` peer-caps below 7) and ESLint
+to 9.x (`eslint-plugin-react` does not yet support 10).
+
+## Local Firebase
+
+Firestore and Firebase Auth run locally through the **Firebase Emulator
+Suite** — no GCP project and no credentials are needed to develop or to test.
+
+```bash
+npm run emulators          # Firestore :8080, Auth :9099, UI :4000
+npm run test:integration   # starts the emulators, runs the full suite
+```
+
+The emulators require a **Java runtime**; `npm test` does not, and integration
+tests skip themselves when `FIRESTORE_EMULATOR_HOST` is unset. That skip is
+loud — a green `npm test` does **not** mean the Firestore layer was exercised.
+
+Direct client access to Firestore is denied by
+[firestore.rules](firestore.rules): all access goes through the server, which
+uses the Admin SDK. See [docs/security.md](docs/security.md).
 
 ## Docker
 
@@ -87,42 +341,57 @@ docker run --rm -p 8080:8080 -e PORT=8080 pulseos-web
 The image is Cloud Run compatible: listens on `$PORT`, stateless, runs as a
 non-root user, handles SIGTERM, and exposes `/api/health`.
 
-## Local Firebase
-
-Firestore and Firebase Auth run locally through the **Firebase Emulator
-Suite** — no GCP project and no credentials are needed to develop or to run
-the tests.
-
-```bash
-npm run emulators          # Firestore :8080, Auth :9099, UI :4000
-npm run test:integration   # starts the emulators, runs the full suite
-```
-
-The emulators require a **Java runtime**; `npm test` does not, and integration
-tests skip themselves when `FIRESTORE_EMULATOR_HOST` is unset.
-
-Direct client access to Firestore is denied by
-[firestore.rules](firestore.rules): all access goes through the server, which
-uses the Admin SDK. See [docs/security.md](docs/security.md).
-
 ## Environment variables
 
 [.env.example](.env.example) lists every expected variable, grouped by
 category (architecture §62). It contains **placeholders only** — never commit
 real values. `.env.local` is gitignored; production values come from Secret
-Manager.
+Manager. Only `NEXT_PUBLIC_*` variables reach the browser.
+
+## Known gaps
+
+Real, and to be closed before any deployment:
+
+1. **The Docker image has never been built.** Docker is not installed on the
+   development machine and no git remote exists, so CI has never run either.
+2. **Firestore integration tests have never executed** — they need a JRE for
+   the emulator. Every Firestore repository is therefore unverified against
+   real Firestore, including the six added in Milestones 5-6; the in-memory
+   implementations are what the test suite actually exercises.
+3. **Invitations are not emailed.** The acceptance link is returned in the API
+   response instead — deliberately visible rather than silently dropped.
+4. **No rate limiting yet** (§52). Audit logging is real as of Milestone 5.
+5. **`AnthropicProvider` and `JiraCloudService`/OAuth are real but unverified
+   live** — no `ANTHROPIC_API_KEY` and no registered Atlassian OAuth app
+   exist in this environment. The labelled mock adapter is what actually
+   runs, exactly as `.env.example` documents. Relatedly, `EnvSecretStore`
+   cannot persist a token obtained at OAuth callback time — it only reads
+   from the environment by design (§53) — so completing the real Jira OAuth
+   flow needs the Secret-Manager-backed store Milestone 12 adds.
+6. **`ActionMode` (SUGGEST/ASSISTED/AUTONOMOUS) isn't configurable
+   per-organization yet.** `classifyAction` implements §22's fixed policy
+   table only.
+7. **`npm run lint` across the full monorepo can exceed Node's default
+   heap** now that it spans 18 type-aware workspaces. Every package lints
+   clean individually;
+   `NODE_OPTIONS=--max-old-space-size=8192 npm run lint` succeeds for the
+   whole repo. CI's actual behavior is unverified (gap #1).
 
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md) — product-level source of truth
 - [docs/AGENT_PROTOCOL.md](docs/AGENT_PROTOCOL.md) — process rules for coding agents
+- [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) — what is done and what is next
 - [docs/milestones/](docs/milestones/) — milestone-by-milestone build plan
-- [docs/testing.md](docs/testing.md) · [docs/security.md](docs/security.md) ·
-  [docs/gcp-deployment.md](docs/gcp-deployment.md) — implementation detail
+- [docs/security.md](docs/security.md) — how tenancy, authorization and
+  sessions are actually implemented, including the pre-context lookup audit
+  table
+- [docs/testing.md](docs/testing.md) · [docs/gcp-deployment.md](docs/gcp-deployment.md)
 
 ## Contributing rules
 
 Changes to authentication, authorization, multi-tenancy, OAuth, secrets,
 external write permissions, database migrations, billing, agent autonomy
 policy, or production deployment require human approval before merge
-(architecture §68).
+(architecture §68). Milestones 1 and 2 touched the first three; Milestone 6
+added OAuth and the first real external write path.

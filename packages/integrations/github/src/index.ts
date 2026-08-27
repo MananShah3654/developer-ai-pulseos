@@ -1,9 +1,14 @@
 /**
  * @pulseos/integrations-github
  *
- * GitHub integration adapter — client, mappers, and webhook handling (§28).
- *
- * Intentionally empty in Milestone 0 — this package exists to fix the
- * architectural boundary before any code depends on it.
+ * GitHub integration adapter — client, app auth, correlation, and webhook
+ * signature verification (§28, §29). Milestone 7.
  */
-export {};
+
+export * from './app-auth';
+export * from './correlation';
+export * from './github-app-service';
+export * from './github-service';
+export * from './mock-github-service';
+export * from './select-github-service';
+export * from './webhook-signature';

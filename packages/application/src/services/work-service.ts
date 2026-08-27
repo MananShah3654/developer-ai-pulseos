@@ -7,6 +7,7 @@ import {
   createWorkItem,
   type Priority,
   type Project,
+  type Requirement,
   type TenantContext,
   transitionWorkItem,
   updateWorkItemDetails,
@@ -14,6 +15,7 @@ import {
   type WorkItem,
   type WorkItemStatus,
   type WorkItemType,
+  type WorkSource,
 } from '@pulseos/domain';
 import { conflictError, notFoundError } from '@pulseos/shared';
 
@@ -100,6 +102,8 @@ export interface CreateWorkItemServiceInput {
   readonly priority?: Priority;
   readonly assigneeId?: string | null;
   readonly dueAt?: Date | null;
+  /** Defaults to `MANUAL`. Milestones 6-8 pass `JIRA`/`GITHUB`/`DOCUMENT`/`AI` when the item didn't originate from a person typing it in. */
+  readonly source?: WorkSource;
 }
 
 export async function createWorkItemForContext(
@@ -128,6 +132,7 @@ export async function createWorkItemForContext(
     assigneeId: input.assigneeId ?? null,
     reporterId: ctx.userId,
     dueAt: input.dueAt ?? null,
+    ...(input.source === undefined ? {} : { source: input.source }),
     now: deps.clock.now(),
   });
 
@@ -225,4 +230,22 @@ export async function updateWorkItem(
   const workItem = await getWorkItem(deps, ctx, workItemId);
 
   return deps.work.workItems.update(ctx, updateWorkItemDetails(workItem, input, deps.clock.now()));
+}
+
+/**
+ * Requirements for a project (§12).
+ *
+ * There is no `WorkItem -> Requirement` link in the Milestone 2 data model
+ * yet, so this is project-level context only — not evidence for any one
+ * work item. Milestone 8/9 (document/meeting intelligence) is what adds
+ * requirement-to-task traceability.
+ */
+export async function listRequirementsForProject(
+  { work }: WorkServiceDeps,
+  ctx: TenantContext,
+  projectId: string,
+): Promise<readonly Requirement[]> {
+  authorize(ctx, 'requirement.read');
+
+  return work.requirements.listByProject(ctx, projectId);
 }

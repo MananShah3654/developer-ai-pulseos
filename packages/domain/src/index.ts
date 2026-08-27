@@ -5,12 +5,24 @@
  * No I/O, no framework imports, no Firestore.
  */
 
+export * from './agent-run';
+export * from './approval';
+export * from './audit-log';
+export * from './delivery-signals';
+export * from './document';
+export * from './duplicate-detection';
+export * from './github';
+export * from './integration';
 export * from './invitation';
+export * from './jira-mapping';
+export * from './meeting';
 export * from './membership';
 export * from './organization';
+export * from './priority';
 export * from './project';
 export * from './release';
 export * from './requirement';
+export * from './risk';
 export * from './role';
 export * from './tenant-context';
 export * from './user';

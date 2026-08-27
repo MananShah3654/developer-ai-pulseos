@@ -1,4 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The extraction pipeline uses Node's Buffer plus platform fetch (via
+    // its dependencies) — same reasoning @pulseos/database and
+    // @pulseos/storage already opt in with.
+    "types": ["node"]
+  },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

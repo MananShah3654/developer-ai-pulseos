@@ -93,3 +93,18 @@ export const notFoundError = (message: string, options?: AppErrorOptions): AppEr
 
 export const conflictError = (message: string, options?: AppErrorOptions): AppError =>
   new AppError('CONFLICT', message, options);
+
+export const rateLimitedError = (message: string, options?: AppErrorOptions): AppError =>
+  new AppError('RATE_LIMITED', message, options);
+
+/** A Jira/GitHub/AI provider call failed or returned something unusable (§49). */
+export const externalProviderError = (message: string, options?: AppErrorOptions): AppError =>
+  new AppError('EXTERNAL_PROVIDER_ERROR', message, options);
+
+/** The model's output did not validate against its Zod schema (§20, §49). */
+export const aiOutputInvalidError = (message: string, options?: AppErrorOptions): AppError =>
+  new AppError('AI_OUTPUT_INVALID', message, options);
+
+/** An action was classified REQUIRES_APPROVAL and cannot execute directly (§22, §49). */
+export const approvalRequiredError = (message: string, options?: AppErrorOptions): AppError =>
+  new AppError('APPROVAL_REQUIRED', message, options);

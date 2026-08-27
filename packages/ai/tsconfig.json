@@ -1,4 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The orchestrator, providers and tools run server-side and use Node
+    // APIs plus platform fetch, the same reasoning @pulseos/auth,
+    // @pulseos/database and @pulseos/integrations-jira already opt in with.
+    "types": ["node"]
+  },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

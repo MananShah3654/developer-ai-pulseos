@@ -9,11 +9,17 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@pulseos/ai": "*",
     "@pulseos/application": "*",
     "@pulseos/auth": "*",
     "@pulseos/database": "*",
     "@pulseos/domain": "*",
+    "@pulseos/events": "*",
+    "@pulseos/integrations-github": "*",
+    "@pulseos/integrations-jira": "*",
     "@pulseos/shared": "*",
+    "@pulseos/storage": "*",
+    "@pulseos/worker-document-processing": "*",
     "@radix-ui/react-slot": "^1.3.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

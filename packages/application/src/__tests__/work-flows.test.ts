@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createInMemoryWorkRepositories } from '@pulseos/database';
-import type { Role, TenantContext } from '@pulseos/domain';
+import { createRequirement, type Role, type TenantContext } from '@pulseos/domain';
 import { AppError } from '@pulseos/shared';
 
 import { fixedClock, sequentialIdGenerator } from '../ports';
@@ -13,6 +13,7 @@ import {
   createWorkItemForContext,
   getWorkItem,
   listProjects,
+  listRequirementsForProject,
   listWorkItems,
   type WorkServiceDeps,
 } from '../services/work-service';
@@ -205,6 +206,41 @@ describe('work flows', () => {
       );
 
       expect((await getWorkItem(deps, ownerCtx, item.id)).status).toBe('BACKLOG');
+    });
+  });
+
+  describe('requirements', () => {
+    it('lists requirements scoped to the given project', async () => {
+      const requirement = createRequirement({
+        id: 'req_1',
+        organizationId: ownerCtx.organizationId,
+        projectId,
+        title: 'Refunds must settle within 24 hours',
+        now: NOW,
+      });
+
+      await deps.work.requirements.create(ownerCtx, requirement);
+
+      const otherProject = await createProjectForContext(deps, ownerCtx, { name: 'Other' });
+
+      expect(await listRequirementsForProject(deps, ownerCtx, projectId)).toEqual([requirement]);
+      expect(await listRequirementsForProject(deps, ownerCtx, otherProject.id)).toEqual([]);
+    });
+
+    it('does not leak another organization requirements for the same project id', async () => {
+      const requirement = createRequirement({
+        id: 'req_1',
+        organizationId: ownerCtx.organizationId,
+        projectId,
+        title: 'Refunds must settle within 24 hours',
+        now: NOW,
+      });
+
+      await deps.work.requirements.create(ownerCtx, requirement);
+
+      const otherCtx = ctxFor(['OWNER'], 'org_b', 'user_b');
+
+      expect(await listRequirementsForProject(deps, otherCtx, projectId)).toEqual([]);
     });
   });
 });

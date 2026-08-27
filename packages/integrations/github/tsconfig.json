@@ -1,4 +1,10 @@
 {
   "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    // The GitHub App adapter and webhook signature helper run server-side
+    // and use Node APIs (node:crypto) plus platform fetch — same reasoning
+    // @pulseos/integrations-jira already opts in with.
+    "types": ["node"]
+  },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

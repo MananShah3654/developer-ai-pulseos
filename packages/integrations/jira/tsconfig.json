@@ -1,4 +1,10 @@
 {
   "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    // The Jira Cloud adapter and OAuth helpers run server-side and use Node
+    // APIs (node:crypto) plus platform fetch/URL, the same reasoning
+    // @pulseos/auth and @pulseos/database already opt in with.
+    "types": ["node"]
+  },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

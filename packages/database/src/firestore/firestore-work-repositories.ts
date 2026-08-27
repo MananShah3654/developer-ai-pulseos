@@ -51,7 +51,8 @@ interface Converter<T> {
   fromDoc(id: string, doc: Record<string, unknown>): T;
 }
 
-class FirestoreTenantStore<T extends TenantOwned> {
+/** Exported so the AI and integration repositories (Milestones 5-6) reuse it instead of copying it a sixth time. */
+export class FirestoreTenantStore<T extends TenantOwned> {
   constructor(
     protected readonly db: Firestore,
     protected readonly collection: string,

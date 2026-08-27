@@ -19,7 +19,20 @@ let firestore: Firestore | undefined;
 export function getFirestoreDb(): Firestore {
   if (firestore === undefined) {
     firestore = getFirestore(getServerApp());
-    firestore.settings({ ignoreUndefinedProperties: false });
+
+    try {
+      firestore.settings({ ignoreUndefinedProperties: false });
+    } catch (error) {
+      // `getFirestore(app)` returns the Admin SDK's own instance for that
+      // app, which is a real singleton — but this module's own memoization
+      // is not: Next.js dev mode (Turbopack) can instantiate this file
+      // separately per route chunk, so a second "first call" from another
+      // chunk hits an instance `.settings()` already configured. Harmless —
+      // the value is the same either way — everything except that specific,
+      // known-benign error still needs to surface.
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes('Firestore has already been initialized')) throw error;
+    }
   }
 
   return firestore;
@@ -56,4 +69,37 @@ export const WORK_COLLECTIONS = {
   workItems: 'workItems',
   requirements: 'requirements',
   releases: 'releases',
+} as const;
+
+/** AI orchestration collections (§14, Milestone 5). */
+export const AI_COLLECTIONS = {
+  agentRuns: 'agentRuns',
+  approvals: 'approvals',
+  auditLog: 'auditLog',
+} as const;
+
+/** External integration collections (§14, Milestone 6). */
+export const INTEGRATION_COLLECTIONS = {
+  integrationAccounts: 'integrationAccounts',
+  jiraProjectMappings: 'jiraProjectMappings',
+  jiraIssueSnapshots: 'jiraIssueSnapshots',
+} as const;
+
+/** GitHub integration collections (§14, Milestone 7). */
+export const GITHUB_COLLECTIONS = {
+  githubRepositories: 'githubRepositories',
+  githubEvents: 'githubEvents',
+  pullRequestSnapshots: 'pullRequestSnapshots',
+} as const;
+
+/** Document upload collections (§14, Milestone 8). */
+export const DOCUMENT_COLLECTIONS = {
+  documents: 'documents',
+  documentExtractions: 'documentExtractions',
+} as const;
+
+/** Meeting upload and commitment collections (§14, Milestone 9). */
+export const MEETING_COLLECTIONS = {
+  meetings: 'meetings',
+  commitments: 'commitments',
 } as const;

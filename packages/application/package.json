@@ -15,6 +15,9 @@
     "@pulseos/auth": "*",
     "@pulseos/database": "*",
     "@pulseos/domain": "*",
-    "@pulseos/shared": "*"
+    "@pulseos/events": "*",
+    "@pulseos/integrations-github": "*",
+    "@pulseos/shared": "*",
+    "@pulseos/storage": "*"
   }
 }

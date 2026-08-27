@@ -1,9 +1,11 @@
 /**
  * @pulseos/integrations-jira
  *
- * Jira integration adapter — client, mappers, and webhook handling (§26).
- *
- * Intentionally empty in Milestone 0 — this package exists to fix the
- * architectural boundary before any code depends on it.
+ * Jira integration adapter — client, mappers, and OAuth (§26). Milestone 6.
  */
-export {};
+
+export * from './jira-cloud-service';
+export * from './jira-service';
+export * from './mock-jira-service';
+export * from './oauth';
+export * from './select-jira-service';

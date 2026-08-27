@@ -35,11 +35,12 @@ interface TenantOwned {
   readonly organizationId: string;
 }
 
-function clone<T>(value: T): T {
+export function clone<T>(value: T): T {
   return structuredClone(value);
 }
 
-class InMemoryTenantStore<T extends TenantOwned> {
+/** Exported so the AI and integration repositories (Milestones 5-6) reuse it instead of copying it a sixth time. */
+export class InMemoryTenantStore<T extends TenantOwned> {
   protected readonly items = new Map<string, T>();
 
   constructor(private readonly entityName: string) {}

@@ -1,4 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The local-disk adapter uses Node's fs/path APIs; the real one uses
+    // firebase-admin/storage. Same reasoning @pulseos/auth and
+    // @pulseos/database already opt in with.
+    "types": ["node"]
+  },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

@@ -284,3 +284,19 @@ export const TERMINAL_STATUSES: readonly WorkItemStatus[] = ['DONE', 'CANCELLED'
 export function isTerminal(status: WorkItemStatus): boolean {
   return TERMINAL_STATUSES.includes(status);
 }
+
+/**
+ * Attaches an external projection — a Jira issue, a GitHub PR — to a work
+ * item (§11, §26, §50 idempotency). Adding the same link twice is a no-op:
+ * an approval-execution retry that already linked the issue must not append
+ * a duplicate entry.
+ */
+export function addExternalLink(workItem: WorkItem, link: ExternalLink, now: Date): WorkItem {
+  const alreadyLinked = workItem.externalLinks.some(
+    (existing) => existing.type === link.type && existing.externalId === link.externalId,
+  );
+
+  if (alreadyLinked) return workItem;
+
+  return { ...workItem, externalLinks: [...workItem.externalLinks, link], updatedAt: now };
+}
