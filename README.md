@@ -3,7 +3,7 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete, Milestones 12 and 13 in
+> **Current state: Milestones 0–11 complete, Milestones 12-14 in
 > progress.** Sign up, create an org, create projects and work
 > items, move them through a server-enforced workflow. Owner/Manager get a
 > Command Center with deterministic risk, real GitHub delivery signals,
@@ -39,12 +39,18 @@ documents, Jira, GitHub and QA into one role-aware system.
 > durable execution runtime, a sandboxed coding agent, a work-provenance
 > graph, more knowledge/communication connectors, a full workforce UI, and
 > production governance) — see the milestone table below. Milestone 13 (AI
-> Workforce Foundation) is underway: `AgentDefinition`/`SkillDefinition`
-> with a Draft → Testing → Active → Paused → Retired lifecycle, activation
-> validation (an actor can never grant an employee a permission they do not
-> hold themselves), seven seed role templates, and a minimal admin view at
-> `/org/[slug]/workforce`. No execution yet — that starts at Milestone 14.
-> See [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
+> Workforce Foundation): `AgentDefinition`/`SkillDefinition` with a Draft →
+> Testing → Active → Paused → Retired lifecycle, activation validation (an
+> actor can never grant an employee a permission they do not hold
+> themselves), seven seed role templates, and a minimal admin view at
+> `/org/[slug]/workforce`. Milestone 14 (AI COO Goal Planning): a manager
+> describes a goal, PulseOS proposes a dependency-aware `TaskPlan` grounded
+> in real related work, matches tasks to `ACTIVE` employees deterministically,
+> and — only once a human approves the whole plan — creates real internal
+> `WorkItem`s; a goal can never close just because its tasks report done,
+> only once every verification criterion is explicitly satisfied. Still no
+> execution of an assignment — that starts at Milestone 15. See
+> [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
 
 ## What we set out to achieve
 
@@ -140,7 +146,7 @@ risk explained from real signals.
 | [11 — QA](docs/milestones/milestone-11-qa.md)                                                 | QA workspace, failed test → evidenced bug           | ✅ Complete    |
 | [12 — Production Hardening](docs/milestones/milestone-12-production-hardening.md)             | Observability, cost controls, security pass         | 🚧 In progress |
 | [13 — AI Workforce Foundation](docs/milestones/milestone-13-ai-workforce-foundation.md)       | Governed AgentDefinition/SkillDefinition, lifecycle | 🚧 In progress |
-| [14 — AI COO Goal Planning](docs/milestones/milestone-14-ai-coo-lanning-delegation.md)        | Goal → grounded plan → approved delegation          | ⬜ Not started |
+| [14 — AI COO Goal Planning](docs/milestones/milestone-14-ai-coo-lanning-delegation.md)        | Goal → grounded plan → approved delegation          | 🚧 In progress |
 | [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | ⬜ Not started |
 | [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | ⬜ Not started |
 | [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | ⬜ Not started |
@@ -389,9 +395,46 @@ Current state and carried-forward gaps are tracked in
 - Explicitly no execution: nothing in this milestone runs an `AgentRun`
   from a definition. That starts at Milestone 14.
 
+**AI COO Goal Planning and Delegation (Milestone 14 — in progress)**
+
+- `Goal`/`TaskPlan` — three real collections, not eight: `PlannedTask`/
+  `TaskDependency`/`AgentAssignment` are embedded on `TaskPlan`,
+  `VerificationCriterion` on `Goal`, the same choice already made for
+  `AgentStep` on `AgentRun` and `MeetingSegment` on `Meeting`. `Escalation`
+  stays real and independent — the one cross-cutting "every open
+  escalation across every goal" query embedding couldn't answer.
+- `proposeGoalPlan` (`@pulseos/ai`) — the same propose-flow shape as
+  every other orchestrator here: gathers related work as evidence, builds
+  a deterministic honest-floor draft, refines it through
+  `generateStructured`, matches each task to the first `ACTIVE`
+  `AgentDefinition` whose skills cover it (deterministic, explainable, no
+  match left unassigned rather than forced), runs a duplicate check
+  against existing work, and persists a `TaskPlan` that stays `PROPOSED`
+  until a human decides it. Re-proposing for the same goal supersedes the
+  previous version rather than mutating it.
+- Two distinct approval gates: approving the *plan* is what authorizes
+  creating one real internal `WorkItem` per task (the human already
+  reviewed each task by name — that *is* the approval §22 requires for
+  internal work); any consequential *external* action a task eventually
+  causes still goes through the existing `Approval`/`classifyAction`
+  machinery unchanged, whenever Milestone 15/16 actually executes it. Plan
+  approval never pre-authorizes an external write.
+- A goal reaches `COMPLETED` only when every `VerificationCriterion` is
+  explicitly marked satisfied — never inferred from every task reporting
+  `DONE`.
+- Two new permissions (`goal.read`, `goal.manage`), same
+  manage/read-internal-roles-only split as `agent.read`/`agent.manage`.
+- A light `/org/[slug]/goals` view — the milestone's own scope is the
+  planning mechanics, not a UI line item; the full AI COO view is
+  Milestone 19's.
+- Tested against the milestone's own exit-criteria scenario end to end:
+  goal → grounded plan → active-employee matching → approval → real
+  linked `WorkItem`s → refused-until-satisfied verification → completion,
+  plus re-planning, tenant isolation, and permission-boundary cases.
+
 ### Verified by tests
 
-320 passing tests (10 skip without the Firestore emulator), including three
+338 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):

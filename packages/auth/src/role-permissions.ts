@@ -36,6 +36,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     'approval.review',
     'agent.read',
     'agent.manage',
+    'goal.read',
+    'goal.manage',
   ],
 
   MANAGER: [
@@ -62,6 +64,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     'audit.read',
     'agent.read',
     'agent.manage',
+    'goal.read',
+    'goal.manage',
   ],
 
   DEVELOPER: [
@@ -77,6 +81,7 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     'meeting.read',
     'ai.query',
     'agent.read',
+    'goal.read',
   ],
 
   QA: [
@@ -98,6 +103,7 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     'meeting.upload',
     'ai.query',
     'agent.read',
+    'goal.read',
   ],
 
   // External participant (§2.6). Deliberately cannot see the member list,

@@ -2864,3 +2864,175 @@ same roles that already see work. `CLIENT` gets neither: it is externally
 facing (§2.6) and already excluded from the member list and integration
 data; agent instructions, permissions, and budget are exactly the kind of
 internal execution detail that exclusion protects.
+
+------------------------------------------------------------------------
+
+# 75. AI COO: Goal Planning and Delegation
+
+Milestone 14. Planning does not execute anything — a proposed, even an
+approved, `TaskPlan` is still just data until Milestone 15's durable
+runtime actually runs an assignment. "Persisted assignments after
+approval" means a real internal `WorkItem` exists and names which
+`AgentDefinition`/human it is assigned to, not that anything has been
+attempted yet.
+
+## Data shape — three real collections, not eight
+
+The milestone scope lists `Goal`, `TaskPlan`, `PlannedTask`,
+`TaskDependency`, `AgentAssignment`, `VerificationCriterion`,
+`VerificationResult`, and `Escalation`. Three of those become their own
+top-level, independently-queried collections; the rest are embedded value
+objects on their parent, the same choice this codebase already made for
+`AgentStep`/`AgentAction` on `AgentRun` and `MeetingSegment` on `Meeting`
+(§14: "do not duplicate large transcripts into multiple documents" — the
+same reasoning applies to a plan's tasks, which are never read or written
+independent of their plan):
+
+``` ts
+interface Goal {
+  id: string;
+  organizationId: string;
+  projectId: string | null;
+  ownerId: string; // the human who owns this outcome
+  title: string;
+  desiredOutcome: string;
+  constraints: string[];
+  deadline: Date | null;
+  budget: { maxCostUsd: number | null };
+  verificationCriteria: VerificationCriterion[]; // embedded — same pattern as Requirement.acceptanceCriteria
+  status: "DRAFT" | "PLANNING" | "PLANNED" | "APPROVED" | "IN_PROGRESS" | "VERIFYING" | "COMPLETED" | "FAILED" | "CANCELLED";
+  createdByUserId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface VerificationCriterion {
+  id: string;
+  text: string;
+  satisfied: boolean;
+}
+
+interface TaskPlan {
+  id: string;
+  organizationId: string;
+  goalId: string;
+  version: number; // re-planning creates version N+1, never mutates an approved plan in place
+  status: "PROPOSED" | "APPROVED" | "REJECTED" | "SUPERSEDED";
+  assumptions: string[];
+  risks: string[];
+  estimatedCostUsd: number | null;
+  tasks: PlannedTask[]; // embedded
+  plannerModelProvider: string;
+  plannerPromptVersion: string;
+  humanEdits: string | null; // free-text summary of what a human changed before approving — never silently discarded
+  createdByUserId: string; // who requested the plan (the goal owner, usually)
+  decidedByUserId: string | null;
+  decidedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface PlannedTask {
+  id: string;
+  title: string;
+  description: string;
+  order: number;
+  dependsOnTaskIds: string[]; // TaskDependency, embedded as edges within the same plan
+  requiredSkillNames: string[];
+  assignedAgentDefinitionId: string | null; // set by matching, §"Matching"
+  assignedUserId: string | null; // a human, when no eligible employee exists or a human explicitly reassigns
+  workItemId: string | null; // set once the plan is approved and a real WorkItem is created
+  status: "PENDING" | "ASSIGNED" | "IN_PROGRESS" | "DONE" | "FAILED" | "BLOCKED";
+}
+```
+
+`Escalation` is the one entity from the list that stays a real, independent
+collection — an admin needs "every open escalation across every goal," the
+same cross-cutting query shape `Approval`/`AuditLogEntry` already answer,
+which embedding inside one `Goal` document could not.
+
+``` ts
+interface Escalation {
+  id: string;
+  organizationId: string;
+  goalId: string;
+  plannedTaskId: string | null;
+  reason: string;
+  status: "OPEN" | "RESOLVED";
+  createdAt: Date;
+  resolvedAt: Date | null;
+  resolvedByUserId: string | null;
+}
+```
+
+## Planning
+
+`proposeGoalPlan` lives in `@pulseos/ai` (not `@pulseos/application`,
+which cannot depend on it) — the same shape as every other propose-flow
+orchestrator: OBSERVE/UNDERSTAND the goal, gather evidence (existing
+`WorkItem`s and `Requirement`s matched deterministically, no vector DB,
+same §27 reasoning), build a deterministic honest-floor draft (one task
+restating the goal, no invented dependencies), refine it through
+`generateStructured` against a versioned schema/prompt, run duplicate
+checks against internal work (§27) before anything is proposed, and
+persist an `AgentRun` recording the planner's own input, model/prompt
+version, and output — planning is itself an audited agentic operation
+(§18), not a bypass of it.
+
+## Matching
+
+Deterministic and explainable, not ML: a `PlannedTask` is matched to the
+first `ACTIVE` `AgentDefinition` in the organization whose `skillIds`
+cover every skill the task's `requiredSkillNames` resolve to. No match
+leaves `assignedAgentDefinitionId` null — an unassigned task is not an
+error, it is a task a human will pick up, exactly like today's unassigned
+`WorkItem`s already work.
+
+## Approval
+
+Two distinct gates, not one:
+
+1.  **The plan itself.** `decideTaskPlan` — a human reviews the whole
+    proposed plan (tasks, dependencies, assignments, risks, cost) and
+    approves, rejects, or edits it. Approving a plan is what authorizes
+    creating one real internal `WorkItem` per `PlannedTask` — the human
+    already reviewed each task by name, so this *is* the human approval
+    §22 requires for creating internal work, the same trust boundary
+    already established for `work.createFromDocument`/`work.createFromMeeting`.
+2.  **Every consequential external action** a task eventually causes
+    (a Jira write, a GitHub PR, an email) still goes through the existing
+    `Approval`/`classifyAction` machinery unchanged, whenever Milestone 15
+    or 16 actually executes it. Plan approval never pre-authorizes an
+    external write; it only authorizes the task existing as real internal
+    work.
+
+## Re-planning
+
+`proposeGoalPlan` called again for a `Goal` that already has a plan
+supersedes the previous one (`SUPERSEDED`, never mutated) and creates
+version N+1. Milestone 14 does not automatically detect "a task failed" or
+"an employee was paused" and trigger this itself — that requires event-
+driven infrastructure Milestone 15 provides. For now, re-planning is a
+manually-triggered service call; wiring automatic triggers is explicitly
+Milestone 15's job, not invented early here.
+
+## Verification and closing a goal
+
+A `Goal` never reaches `COMPLETED` because every `PlannedTask` reports
+`DONE` — only because every `VerificationCriterion.satisfied` is `true`.
+Marking a criterion satisfied is a distinct, explicit action (a human or
+QA decision, mirroring how `AcceptanceCriterion` already works), never
+inferred from task status alone.
+
+## Permissions
+
+Two new entries, same pattern as `agent.read`/`agent.manage`:
+
+``` text
+goal.read    — view goals, plans, and escalations
+goal.manage  — create goals, request plans, decide plans, mark criteria satisfied, resolve escalations
+```
+
+Granted to `OWNER`/`MANAGER`/`PRODUCT_OWNER` (`goal.manage`) and every
+internal role (`goal.read`) — same boundary as §74's `agent.read`/
+`agent.manage`, `CLIENT` excluded for the same reason.

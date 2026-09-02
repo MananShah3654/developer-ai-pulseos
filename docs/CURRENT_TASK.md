@@ -2,17 +2,20 @@
 
 ## Module
 
-Milestone 12 — Production Hardening (in progress) and Milestone 13 — AI
-Workforce Foundation (in progress, first milestone of the 13-20 AI
-workforce arc)
+Milestone 12 — Production Hardening (in progress), Milestone 13 — AI
+Workforce Foundation (in progress), Milestone 14 — AI COO Goal Planning
+and Delegation (in progress) — the 13-20 AI workforce arc is being worked
+through continuously, one milestone at a time, per explicit user
+instruction not to pause between them.
 
 ## Goal
 
-Both in progress. See `docs/milestones/milestone-12-production-hardening.md`
-and `docs/milestones/milestone-13-ai-workforce-foundation.md`. Milestones
-13-20 are a second arc layered on top of the 0-12 MVP — see the milestone
-table in `README.md` for the full list and dependency order. They are being
-built one at a time (architecture §73), starting with 13.
+All three in progress. See `docs/milestones/milestone-12-production-hardening.md`,
+`milestone-13-ai-workforce-foundation.md`, and
+`milestone-14-ai-coo-lanning-delegation.md`. Milestones 13-20 are a second
+arc layered on top of the 0-12 MVP — see the milestone table in
+`README.md` for the full list and dependency order. Built one at a time
+(architecture §73); 15-20 remain.
 
 ## Already Done
 
@@ -298,21 +301,84 @@ Not yet done for Milestone 13 (see the milestone's own exit criteria):
   definitions — nothing here has been used end-to-end by a real
   assignment yet, by design (Milestone 13 explicitly excludes execution).
 
+Milestone 14 — AI COO Goal Planning and Delegation, work done this session:
+
+- Architecture design added first (§75, appended after §74 for the same
+  no-renumbering reason).
+- `Goal`/`TaskPlan`/`Escalation` domain entities
+  (`packages/domain/src/goal.ts`, `escalation.ts`) — `PlannedTask`/
+  `TaskDependency`/`AgentAssignment` embedded on `TaskPlan`,
+  `VerificationCriterion` embedded on `Goal`, matching this codebase's own
+  established embedding convention (`AgentStep` on `AgentRun`,
+  `MeetingSegment` on `Meeting`) rather than multiplying top-level
+  collections for the milestone's literal 8-entity list. `Escalation`
+  stays real/independent for its own cross-cutting query shape.
+  `WORK_ITEM` external-link vocabulary gained a `GOAL` entry.
+- `proposeGoalPlan` (`packages/ai/src/orchestrator/goal-orchestrator.ts`)
+  — evidence gathering (existing `WorkItem`s in the goal's project),
+  deterministic honest-floor draft, `generateStructured` refinement,
+  deterministic skill-based matching against `ACTIVE` `AgentDefinition`s
+  only, duplicate detection, full `AgentRun`/audit trail. Re-proposing
+  supersedes rather than mutates.
+- `goal-service.ts` (`packages/application`) — the non-AI half:
+  `createGoalForContext`, `decideTaskPlanForContext` (the plan-approval
+  gate that creates real `WorkItem`s, requiring both `goal.manage` and
+  `work.create`), `setGoalCriterionSatisfiedForContext`,
+  `closeGoalForContext` (refuses unless every criterion is satisfied —
+  never just because tasks report done), escalation list/resolve.
+- Two new permissions (`goal.read`/`goal.manage`) — authorization-matrix
+  change, reviewed and accepted this session, same pattern as Milestones
+  11/13.
+- API routes for goals/plans/criteria/close/escalations; a light
+  `/org/[slug]/goals` view (list/create/propose/approve/verify/close) —
+  the milestone's own scope is planning mechanics, not UI, so this stays
+  intentionally minimal.
+- Tests: `goal.test.ts` (11 — lifecycle, `closeGoal` refusing unsatisfied/
+  zero criteria, plan creation/decide/supersede/link),
+  `goal-orchestrator.test.ts` (3 — the exact exit-criteria scenario: goal
+  → grounded plan → active-employee match → approval → linked `WorkItem`s
+  → refused-then-successful verification → completion; plus re-planning
+  and a permission-boundary refusal), `goal-service.test.ts` (4 —
+  permission/tenant-isolation boundaries). 338 tests passing total (up
+  from 320).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
+Not yet done for Milestone 14:
+
+- Not clicked through in a signed-in browser session (same pre-existing
+  Java/emulator gap, gap #2 below).
+- No dedicated route-level tenant-isolation suite (same gap noted for
+  Milestone 13 — the application-layer tests cover isolation directly).
+- "Accepts human edits" is implemented as a free-text `humanEdits` note
+  captured at decision time, not structural task-by-task editing before
+  approval — a human can currently only approve/reject the AI's proposal
+  as a whole, or ask for a fresh plan via re-proposing. Editing individual
+  tasks in place before deciding would be a reasonable follow-up, not
+  something the exit criteria's own scenario strictly requires (it asks
+  for edits to be "accepted," not for a specific editing UI).
+- No automatic re-planning triggers (task failed, employee paused, budget
+  insufficient) — explicitly deferred to Milestone 15 per architecture
+  §75, which is what provides the event-driven infrastructure a trigger
+  needs.
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
   authorization; nothing in this session attempted it.
-- Execution/autonomy for `AgentDefinition` (Milestone 14+) — Milestone 13
-  is definitions only.
+- Execution/autonomy for `AgentDefinition`/assigned `PlannedTask`s
+  (Milestone 15+) — Milestones 13/14 are definitions and planning only.
 
 ## Next
 
-Confirm the full §58 E2E scenario is both complete and CI-automated, then
-close out Milestone 12's remaining docs pass and the `generateStructured`
-token gap. For Milestone 13, consider a route-level tenant-isolation
-suite before moving on. Then Milestone 14 — AI COO Goal Planning and
-Delegation, which is the first milestone that actually assigns work to
-an `AgentDefinition`.
+Milestone 15 — Durable Agent Runtime: the queue/worker execution layer
+that actually runs an assigned `PlannedTask`, with checkpoints, retries,
+and approval-wait/resume — the first milestone with real infrastructure
+dependencies (Cloud Tasks/Pub/Sub) this environment cannot verify live
+(no GCP credentials, same gap as every external adapter since Milestone
+6). Being worked immediately, per explicit instruction not to pause
+between milestones. Separately, still open: Milestone 12's full §58 E2E/
+CI-automation confirmation and `generateStructured` token gap; a
+route-level tenant-isolation suite for Milestones 13/14.
 
 ---
 
@@ -329,7 +395,7 @@ These are real and should be closed before any deployment:
 2. **Firestore integration tests have never executed** — they require a Java
    runtime for the emulator, which is not installed. They skip loudly. Every
    Firestore repository is therefore unverified against a real Firestore —
-   including the ones added across Milestones 5-13. No milestone has ever
+   including the ones added across Milestones 5-14. No milestone has ever
    been driven by a signed-in user in a real browser session for the same
    reason.
 3. **Invitations are not emailed.** The acceptance link is returned in the API
@@ -390,8 +456,9 @@ Milestone 6 added OAuth and a real external write path; Milestone 7 added a
 second OAuth/App-auth flow and a public webhook endpoint; Milestone 11 added
 `meeting.upload` to the `QA` role; Milestone 12 fixed a real CSRF hole in
 the existing Jira/GitHub OAuth flows; Milestone 13 added `agent.read`/
-`agent.manage` to the permission matrix — all required human approval
-before merge (AGENT_PROTOCOL.md, architecture §68), and all were given this
-session. Milestone 12's security work overall is itself the security gate
-the milestone file describes, and should get a final human look before
-being treated as fully closed out.
+`agent.manage` and Milestone 14 added `goal.read`/`goal.manage` to the
+permission matrix — all required human approval before merge
+(AGENT_PROTOCOL.md, architecture §68), and all were given this session.
+Milestone 12's security work overall is itself the security gate the
+milestone file describes, and should get a final human look before being
+treated as fully closed out.

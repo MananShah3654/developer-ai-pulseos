@@ -66,6 +66,7 @@ export const EXTERNAL_LINK_TYPES = [
   'CLIENT_FEEDBACK',
   'REQUIREMENT',
   'WORK_ITEM',
+  'GOAL',
 ] as const;
 export type ExternalLinkType = (typeof EXTERNAL_LINK_TYPES)[number];
 

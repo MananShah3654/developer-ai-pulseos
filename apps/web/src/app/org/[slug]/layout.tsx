@@ -54,6 +54,7 @@ export default async function OrganizationLayout({
       ...(can(ctx, 'agent.read')
         ? [{ href: `/org/${slug}/workforce`, label: 'Workforce' }]
         : []),
+      ...(can(ctx, 'goal.read') ? [{ href: `/org/${slug}/goals`, label: 'Goals' }] : []),
       ...(can(ctx, 'meeting.upload')
         ? [{ href: `/org/${slug}/documents`, label: 'Documents' }]
         : []),

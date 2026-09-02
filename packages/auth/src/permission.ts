@@ -41,6 +41,10 @@ export const PERMISSIONS = [
   // AI workforce definitions (§74, Milestone 13).
   'agent.read',
   'agent.manage',
+
+  // Goal planning and delegation (§75, Milestone 14).
+  'goal.read',
+  'goal.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

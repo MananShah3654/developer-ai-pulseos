@@ -114,3 +114,10 @@ export const AGENT_COLLECTIONS = {
   agentDefinitions: 'agentDefinitions',
   skillDefinitions: 'skillDefinitions',
 } as const;
+
+/** Goal planning and delegation collections (§75, Milestone 14). */
+export const GOAL_COLLECTIONS = {
+  goals: 'goals',
+  taskPlans: 'taskPlans',
+  escalations: 'escalations',
+} as const;

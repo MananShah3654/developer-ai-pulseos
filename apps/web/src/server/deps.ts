@@ -10,12 +10,14 @@ import {
   createFirestoreAiRepositories,
   createFirestoreDocumentRepositories,
   createFirestoreGitHubRepositories,
+  createFirestoreGoalRepositories,
   createFirestoreIntegrationRepositories,
   createFirestoreMeetingRepositories,
   createFirestoreRepositories,
   createFirestoreWorkRepositories,
   type DocumentRepositories,
   type GitHubRepositories,
+  type GoalRepositories,
   getRateLimiter,
   type IntegrationRepositories,
   type MeetingRepositories,
@@ -55,6 +57,7 @@ export type AppDeps = ServiceDeps &
     documents: DocumentRepositories;
     meetings: MeetingRepositories;
     agents: AgentRepositories;
+    goals: GoalRepositories;
     provider: AIModelProvider;
     transcription: TranscriptionProvider;
     secrets: SecretStore;
@@ -75,6 +78,7 @@ export function getServiceDeps(): AppDeps {
     documents: createFirestoreDocumentRepositories(),
     meetings: createFirestoreMeetingRepositories(),
     agents: createFirestoreAgentRepositories(),
+    goals: createFirestoreGoalRepositories(),
     clock: systemClock,
     ids: uuidIdGenerator,
     provider: getAIModelProvider(),
