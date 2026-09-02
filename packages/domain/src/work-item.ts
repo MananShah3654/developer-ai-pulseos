@@ -53,6 +53,7 @@ export const WORK_SOURCES = [
   'JIRA',
   'GITHUB',
   'AI',
+  'QA',
 ] as const;
 export type WorkSource = (typeof WORK_SOURCES)[number];
 
@@ -63,6 +64,8 @@ export const EXTERNAL_LINK_TYPES = [
   'MEETING',
   'DOCUMENT',
   'CLIENT_FEEDBACK',
+  'REQUIREMENT',
+  'WORK_ITEM',
 ] as const;
 export type ExternalLinkType = (typeof EXTERNAL_LINK_TYPES)[number];
 
@@ -91,6 +94,9 @@ export interface WorkItem {
 
   readonly source: WorkSource;
   readonly externalLinks: readonly ExternalLink[];
+
+  /** Times a QA cycle has ended in `FAILED` (§35, Milestone 11) — distinguishes "testing for the first time" from "retest" without a separate status. */
+  readonly failedTestCount: number;
 
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -190,6 +196,7 @@ export function createWorkItem({
     source,
     // Populated by the Jira and GitHub milestones; empty until then.
     externalLinks: [],
+    failedTestCount: 0,
     createdAt: now,
     updatedAt: now,
   };
@@ -241,6 +248,19 @@ export function changeWorkItemPriority(
   if (workItem.priority === priority) return workItem;
 
   return { ...workItem, priority, updatedAt: now };
+}
+
+/**
+ * QA reports a failed test (§35, Milestone 11) — the same `TESTING -> FAILED`
+ * transition `transitionWorkItem` already enforces, plus the retest counter
+ * that transition alone has no reason to know about. A no-op call (already
+ * `FAILED`) does not double-count.
+ */
+export function markWorkItemTestFailed(workItem: WorkItem, now: Date): WorkItem {
+  if (workItem.status === 'FAILED') return workItem;
+
+  const transitioned = transitionWorkItem(workItem, 'FAILED', now);
+  return { ...transitioned, failedTestCount: transitioned.failedTestCount + 1 };
 }
 
 export interface UpdateWorkItemDetailsInput {

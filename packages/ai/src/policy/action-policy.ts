@@ -58,6 +58,17 @@ export const ACTION_TYPES = [
   'work.createFromDocument',
   'work.createFromMeeting',
 
+  // Approval required — creating a real internal Bug WorkItem from a QA
+  // tester's reported test failure (Milestone 11). Same reasoning as the
+  // two entries above: not literally named in §22's fixed list, but §35's
+  // own exit criteria requires the same approval/duplicate-check path.
+  'work.createFromQaReport',
+
+  // Auto-allowed — AI-suggested test scenarios are suggestions only; QA
+  // remains the decision-maker on pass/fail, and nothing is written (§35).
+  // Same bucket as `work.createProposal` for the same reason.
+  'qa.suggestTestScenarios',
+
   // Forbidden automatically (§22) — no tool in this package calls these; they
   // exist here only so "forbidden" is an enforced, testable classification
   // rather than an assumption.
@@ -90,6 +101,8 @@ const CLASSIFICATION: Record<ActionType, PolicyDecision> = {
   'jira.transitionIssue': 'REQUIRES_APPROVAL',
   'work.createFromDocument': 'REQUIRES_APPROVAL',
   'work.createFromMeeting': 'REQUIRES_APPROVAL',
+  'work.createFromQaReport': 'REQUIRES_APPROVAL',
+  'qa.suggestTestScenarios': 'AUTO_ALLOWED',
 
   'jira.deleteIssue': 'FORBIDDEN',
   'project.delete': 'FORBIDDEN',

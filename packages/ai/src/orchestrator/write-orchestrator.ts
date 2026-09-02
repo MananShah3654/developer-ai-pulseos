@@ -34,6 +34,7 @@ import {
   executeCreateWorkItemFromMeeting,
   MeetingWorkItemPayloadSchema,
 } from './meeting-orchestrator';
+import { executeCreateBugFromQaReport, QaBugReportPayloadSchema } from './qa-orchestrator';
 import { classifyAction } from '../policy/action-policy';
 
 /**
@@ -360,10 +361,10 @@ export async function decideApproval(
  * call, not after.
  *
  * Dispatches on `approval.actionType`: the five `jira.*` types execute
- * against `JiraService` (below); `work.createFromDocument` (Milestone 8)
- * creates a real `WorkItem` instead — a different action family sharing the
- * same generic Approval lifecycle, not a special case bolted onto the Jira
- * path.
+ * against `JiraService` (below); `work.createFromDocument`/
+ * `work.createFromMeeting`/`work.createFromQaReport` each create a real
+ * `WorkItem` instead — separate action families sharing the same generic
+ * Approval lifecycle, not special cases bolted onto the Jira path.
  */
 export async function executeApproval(
   deps: WriteOrchestratorDeps,
@@ -402,6 +403,13 @@ export async function executeApproval(
           deps,
           ctx,
           MeetingWorkItemPayloadSchema.parse(approval.payload),
+          now,
+        );
+      case 'work.createFromQaReport':
+        return executeCreateBugFromQaReport(
+          deps,
+          ctx,
+          QaBugReportPayloadSchema.parse(approval.payload),
           now,
         );
       default:

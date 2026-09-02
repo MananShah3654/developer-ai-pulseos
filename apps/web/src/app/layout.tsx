@@ -6,7 +6,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: APP_NAME,
-  description: 'Agentic AI company execution platform',
+  description: 'Developer-friendly execution cockpit for projects, AI actions, and delivery flow.',
 };
 
 export default function RootLayout({

@@ -4,46 +4,46 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --radius: 1rem;
+  --background: oklch(0.98 0.008 255);
+  --foreground: oklch(0.24 0.02 255);
+  --card: oklch(0.995 0.004 255);
+  --card-foreground: oklch(0.24 0.02 255);
+  --popover: oklch(0.995 0.004 255);
+  --popover-foreground: oklch(0.24 0.02 255);
+  --primary: oklch(0.55 0.16 256);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.95 0.015 255);
+  --secondary-foreground: oklch(0.28 0.02 255);
+  --muted: oklch(0.95 0.01 255);
+  --muted-foreground: oklch(0.5 0.025 255);
+  --accent: oklch(0.93 0.03 246);
+  --accent-foreground: oklch(0.28 0.02 255);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: oklch(0.9 0.015 255);
+  --input: oklch(0.9 0.015 255);
+  --ring: oklch(0.66 0.11 255);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.16 0.018 255);
+  --foreground: oklch(0.97 0.01 255);
+  --card: oklch(0.21 0.018 255);
+  --card-foreground: oklch(0.97 0.01 255);
+  --popover: oklch(0.21 0.018 255);
+  --popover-foreground: oklch(0.97 0.01 255);
+  --primary: oklch(0.72 0.14 252);
+  --primary-foreground: oklch(0.18 0.01 255);
+  --secondary: oklch(0.26 0.018 255);
+  --secondary-foreground: oklch(0.97 0.01 255);
+  --muted: oklch(0.24 0.014 255);
+  --muted-foreground: oklch(0.76 0.012 255);
+  --accent: oklch(0.28 0.02 250);
+  --accent-foreground: oklch(0.97 0.01 255);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.66 0.11 255);
 }
 
 @theme inline {
@@ -78,5 +78,49 @@
 
   body {
     @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(circle at top left, rgba(59, 130, 246, 0.22), transparent 28rem),
+      radial-gradient(circle at top right, rgba(14, 165, 233, 0.18), transparent 24rem),
+      linear-gradient(180deg, #f8fbff 0%, #eef4ff 36%, #f6f8fc 100%);
+    font-family: 'IBM Plex Sans', 'Aptos', 'Segoe UI', sans-serif;
+    text-rendering: optimizeLegibility;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: 3.5rem 3.5rem;
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.45), transparent 80%);
+  }
+
+  ::selection {
+    background: rgba(59, 130, 246, 0.22);
+  }
+
+  a {
+    @apply transition-colors;
+  }
+}
+
+@layer components {
+  .shell-panel {
+    @apply rounded-[1.5rem] border border-white/70 bg-white/75 shadow-[0_24px_80px_-36px_rgba(15,23,42,0.35)] backdrop-blur-xl;
+  }
+
+  .shell-panel-strong {
+    @apply rounded-[1.75rem] border border-white/80 bg-white/85 shadow-[0_30px_100px_-40px_rgba(15,23,42,0.5)] backdrop-blur-xl;
+  }
+
+  .eyebrow {
+    @apply text-muted-foreground inline-flex items-center gap-2 rounded-full border border-sky-200/80 bg-sky-50/80 px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.22em];
+  }
+
+  .metric-tile {
+    @apply rounded-[1.5rem] border border-white/70 bg-white/75 p-5 shadow-[0_24px_80px_-36px_rgba(15,23,42,0.35)] backdrop-blur-xl;
   }
 }

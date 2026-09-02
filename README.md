@@ -3,23 +3,32 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–10 complete.** Sign up, create an org, create
+> **Current state: Milestones 0–11 complete.** Sign up, create an org, create
 > projects and work items, move them through a server-enforced workflow.
 > Owner/Manager get a Command Center with deterministic risk, real GitHub
 > delivery signals, commitment risk, and an AI narration layer that only
-> explains real facts. Developer/QA get a Focus Cockpit with an explainable
-> ranking. Ask the AI a grounded question, or upload a document or a meeting
-> recording — either produces evidence-linked proposals a manager approves
-> before anything real is created, the same approval path Jira writes and
-> GitHub correlation already use. The platform's core demo scenario — meeting
-> → bug proposal → approval → Jira issue → developer's #1 focus — runs
-> end to end as one test.
+> explains real facts. Developer gets a Focus Cockpit with an explainable
+> ranking; QA gets a workspace with five status-based views and
+> requirement/evidence/PR context per task. Ask the AI a grounded question, or
+> upload a document or a meeting recording — either produces evidence-linked
+> proposals a manager approves before anything real is created, the same
+> approval path Jira writes, GitHub correlation, and now QA bug reports all
+> use. The platform's core demo scenario — meeting → bug proposal → approval
+> → Jira issue → developer's #1 focus — runs end to end as one test.
 >
 > No real Jira, GitHub App, Anthropic, or transcription credentials are
 > configured in this environment, so labelled mock adapters run in their
 > place — real code behind each (transcription is the one exception: no
-> vendor was ever named to build a real adapter for). QA is next —
-> [Milestone 11](docs/milestones/milestone-11-qa.md).
+> vendor was ever named to build a real adapter for). Milestone 11 carries one
+> authorization-matrix change (`QA` gains `meeting.upload`, reused for
+> screenshot evidence rather than inventing a new permission) — reviewed and
+> accepted this session per AGENT_PROTOCOL.md's human-approval gate. No Java
+> runtime is installed in this environment, so — same as every milestone
+> before it — Milestone 11 has never run against the Firebase emulators or
+> been clicked through by a signed-in user; it is instead verified by a real
+> `next build` (every new route compiles and appears in the route manifest)
+> and live unauthenticated requests confirming the auth gate behaves
+> correctly, on top of the automated test suite.
 
 ## What we set out to achieve
 
@@ -96,7 +105,8 @@ resembling employee surveillance.
 Twelve milestones, built one vertical slice at a time. Eleven are done — the
 whole vertical slice from §4 works end to end: evidence in (documents,
 meetings), work proposed, approved, pushed to Jira, correlated with GitHub,
-and risk explained from real signals.
+QA's leg (failed test → evidenced bug proposal → approval → linked bug), and
+risk explained from real signals.
 
 | Milestone                                                                                     | Delivers                                            | Status         |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------- | -------------- |
@@ -111,11 +121,11 @@ and risk explained from real signals.
 | [8 — Document Upload](docs/milestones/milestone-08-document-upload.md)                        | PDF → evidence-linked proposals                     | ✅ Complete    |
 | [9 — Meeting Intelligence](docs/milestones/milestone-09-meeting-intelligence.md)              | Recordings → decisions, commitments, work           | ✅ Complete    |
 | [10 — Risk & Focus Intelligence](docs/milestones/milestone-10-risk-and-focus-intelligence.md) | Real signals feed risk; AI explains, never invents  | ✅ Complete    |
-| [11 — QA](docs/milestones/milestone-11-qa.md)                                                 | QA workspace, failed test → evidenced bug           | ⬜ Next        |
+| [11 — QA](docs/milestones/milestone-11-qa.md)                                                 | QA workspace, failed test → evidenced bug           | ✅ Complete    |
 | [12 — Production Hardening](docs/milestones/milestone-12-production-hardening.md)             | Observability, cost controls, security pass         | ⬜ Not started |
 
 The full §4 chain — evidence → decision → work → code → QA → outcome — now
-runs; only the QA leg and production hardening remain.
+runs end to end; only production hardening remains.
 
 Current state and carried-forward gaps are tracked in
 [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md).
@@ -209,11 +219,91 @@ Current state and carried-forward gaps are tracked in
 - `/org/[slug]/integrations` — connect Jira (mock or real OAuth) and map
   projects to Jira project keys.
 
+**GitHub (Milestone 7)**
+
+- `GitHubRepository`, `PullRequestSnapshot`, and a `GitHubEvent` entity keyed
+  by delivery id — the idempotency guard for webhook redelivery. A real
+  `GitHubAppService` (JWT-signed GitHub App auth) and a labelled
+  `MockGitHubService` both implement `GitHubService`; the mock is what
+  actually runs here — no GitHub App is registered in this environment.
+- `verifyGitHubWebhookSignature` — real, fully verified: pure HMAC
+  cryptography, no external system to mock.
+- `extractJiraKeys` — deterministic correlation (§29) that reads a Jira key
+  out of a PR title/branch/commit, no AI involved.
+- `POST /api/webhooks/github` — tested at the route level for signature
+  rejection and idempotent redelivery (a repeated delivery id is a no-op).
+
+**Document Upload (Milestone 8)**
+
+- `Document`/`DocumentExtraction` entities. A real `GcsObjectStorage` and a
+  `LocalDiskObjectStorage` both implement `ObjectStorage`; the local disk
+  adapter is what actually runs here.
+- Real per-page PDF text extraction via `unpdf` (pure JS — fully verified, no
+  external system involved), feeding a deterministic keyword-based extraction
+  draft.
+- `work.createFromDocument` goes through the same Action Policy
+  Engine/Approval path as a Jira write — upload → extract → propose → a human
+  approves before any `WorkItem` is created.
+- `/org/[slug]/documents` — upload, see extraction status, and the resulting
+  proposals.
+
+**Meeting Intelligence (Milestone 9)**
+
+- `Meeting` (segments embedded, same reasoning as `AgentStep`) and
+  `Commitment` entities. `TranscriptionProvider` has only one implementation,
+  `MockTranscriptionProvider` — no real vendor is named anywhere in the
+  architecture doc or `.env.example`, so building a real adapter would be
+  inventing an integration nobody asked for.
+- `work.createFromMeeting` shares the same approval path as documents and
+  Jira. Commitments are recorded directly with no approval step — they are a
+  record of what was said, not a write to an external system.
+- `/org/[slug]/meetings` — upload a recording, see extracted commitments and
+  proposed work.
+- The platform's core demo scenario (§4/§58) — meeting → bug proposal →
+  approval → Jira issue → developer's #1 focus — passes as one end-to-end
+  test composing Milestones 4, 6, and 9.
+
+**Risk & Focus Intelligence (Milestone 10)**
+
+- `computeDeliverySignals` (§30) now consumes real `PullRequestSnapshot` data
+  from Milestone 7 to flag `AT_RISK` / `REVIEW_WAITING` /
+  `SUGGEST_READY_FOR_QA` / `QA_ASSIGNMENT_NEEDED` / `ESCALATION_NEEDED`.
+- `assessCommitmentRisk` consumes real `Commitment` data from Milestone 9.
+- `explainDeliverySignals` narrates the deterministic reasons through
+  `AIModelProvider.generateText` — it explains facts it was handed, never
+  invents beyond them. No new UI surface: this wires into the existing
+  Command Center.
+
+**QA (Milestone 11)**
+
+- `markWorkItemTestFailed` transitions `TESTING → FAILED` and increments
+  `failedTestCount`, which is what distinguishes "Ready to Test" from
+  "Retest" without a separate status.
+- `proposeBugFromQaReport` turns a tester's plain-language failure report
+  into a structured bug proposal (title, steps to reproduce,
+  expected/actual, severity), checks it against internal work items and the
+  mapped Jira project (§27), and requests an `Approval` — the same
+  propose-then-approve path every other write in this system uses.
+  `suggestTestScenarios` is the read-only counterpart: AI drafts scenarios
+  from a task's requirement and acceptance criteria, QA stays the
+  decision-maker on what to run and whether it passes.
+- `/org/[slug]/qa` — five views (Ready to Test, Testing, Failed, Retest,
+  Release Ready) computed from status and `failedTestCount`; a task view
+  with requirement, acceptance criteria, evidence, and linked PR/commit
+  context; AI-suggested tests; and the report-a-failure form, with an
+  optional screenshot uploaded through the same MIME/size validation as
+  Milestone 8.
+- Carries one authorization-matrix change, reviewed and accepted this
+  session: `QA` gains `meeting.upload` (reused, not a new permission — the
+  same "evidence upload" category `document-service.ts` already reasons
+  from) so a tester can attach a screenshot.
+
 ### Verified by tests
 
-269 passing tests, including two suites written as attacks rather than
-features, plus an end-to-end test of the platform's core demo scenario
-(meeting → bug proposal → approval → Jira issue → developer's #1 focus):
+283 passing tests (10 skip without the Firestore emulator), including two
+suites written as attacks rather than features, plus an end-to-end test of
+the platform's core demo scenario (meeting → bug proposal → approval → Jira
+issue → developer's #1 focus):
 
 - **Cross-tenant isolation** at the route level — an Org A session cannot read
   or write Org B's members, invitations, projects, or work items through any
@@ -281,15 +371,17 @@ packages/application         Application services / orchestration         ← im
 packages/database            Repository interfaces + Firestore impls      ← implemented
 packages/auth                Authentication, tenant context, RBAC         ← implemented
 packages/shared              Dependency-free cross-cutting primitives     ← implemented
-packages/ai                  Model abstraction, agent contract, tools     (stub)
-packages/events              Domain events, Pub/Sub abstraction           (stub)
-packages/storage             Cloud Storage abstraction                    (stub)
+packages/ai                  Model abstraction, agent contract, tools     ← implemented
+packages/events              Domain events, Pub/Sub abstraction           ← implemented (in-process)
+packages/storage             Cloud Storage abstraction                    ← implemented
+packages/integrations/jira   Jira adapter                                 ← implemented
+packages/integrations/github GitHub adapter                               ← implemented
+workers/document-processing  Document extraction pipeline                 ← implemented
+workers/meeting-processing   Meeting/transcript processing pipeline       ← implemented
 packages/ui                  Shared presentational components             (stub)
 packages/validation          Shared input validation schemas              (stub)
 packages/observability       Structured logging, correlation ids          (stub)
-packages/integrations/jira   Jira adapter                                 (stub)
-packages/integrations/github GitHub adapter                               (stub)
-workers/*                    Background services (future Cloud Run)       (stub)
+workers/event-processing     Domain event handlers                        (stub — boundary only)
 docs                         Architecture, milestones, implementation notes
 ```
 
@@ -356,8 +448,8 @@ Real, and to be closed before any deployment:
    development machine and no git remote exists, so CI has never run either.
 2. **Firestore integration tests have never executed** — they need a JRE for
    the emulator. Every Firestore repository is therefore unverified against
-   real Firestore, including the six added in Milestones 5-6; the in-memory
-   implementations are what the test suite actually exercises.
+   real Firestore, including the ones added across Milestones 5-11; the
+   in-memory implementations are what the test suite actually exercises.
 3. **Invitations are not emailed.** The acceptance link is returned in the API
    response instead — deliberately visible rather than silently dropped.
 4. **No rate limiting yet** (§52). Audit logging is real as of Milestone 5.
@@ -394,4 +486,6 @@ Changes to authentication, authorization, multi-tenancy, OAuth, secrets,
 external write permissions, database migrations, billing, agent autonomy
 policy, or production deployment require human approval before merge
 (architecture §68). Milestones 1 and 2 touched the first three; Milestone 6
-added OAuth and the first real external write path.
+added OAuth and the first real external write path; Milestone 7 added a
+second OAuth/App-auth flow and a public webhook endpoint; Milestone 11 added
+`meeting.upload` to the `QA` role for screenshot evidence.

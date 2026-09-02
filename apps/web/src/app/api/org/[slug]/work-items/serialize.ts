@@ -25,6 +25,7 @@ export function serializeWorkItem(workItem: WorkItem) {
     dueAt: workItem.dueAt?.toISOString() ?? null,
     source: workItem.source,
     externalLinks: workItem.externalLinks,
+    failedTestCount: workItem.failedTestCount,
     allowedTransitions: allowedTransitionsFrom(workItem.status),
     createdAt: workItem.createdAt.toISOString(),
     updatedAt: workItem.updatedAt.toISOString(),

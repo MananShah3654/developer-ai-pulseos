@@ -5,6 +5,7 @@ import {
   changeWorkItemPriority,
   createProject,
   createWorkItem,
+  markWorkItemTestFailed,
   type Priority,
   type Project,
   type Requirement,
@@ -170,6 +171,11 @@ export async function getWorkItem(
  *
  * The transition table lives in the domain layer and is applied here, so an
  * API client that never renders a UI is held to exactly the same rules.
+ *
+ * A move to `FAILED` goes through `markWorkItemTestFailed` rather than
+ * `transitionWorkItem` directly — the only difference is that it also
+ * increments `failedTestCount` (§35, Milestone 11), which is what
+ * distinguishes "Ready to Test" from "Retest" in the QA workspace.
  */
 export async function changeWorkItemStatus(
   deps: WorkServiceDeps,
@@ -180,8 +186,12 @@ export async function changeWorkItemStatus(
   authorize(ctx, 'work.change_status');
 
   const workItem = await getWorkItem(deps, ctx, workItemId);
+  const now = deps.clock.now();
 
-  return deps.work.workItems.update(ctx, transitionWorkItem(workItem, status, deps.clock.now()));
+  const updated =
+    status === 'FAILED' ? markWorkItemTestFailed(workItem, now) : transitionWorkItem(workItem, status, now);
+
+  return deps.work.workItems.update(ctx, updated);
 }
 
 export async function assignWorkItemForContext(

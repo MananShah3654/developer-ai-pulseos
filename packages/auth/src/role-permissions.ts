@@ -85,6 +85,12 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     'jira.read',
     'github.read',
     'meeting.read',
+    // Reused for screenshot evidence on a bug report (Milestone 11, §35),
+    // same reasoning as `document-service.ts`: a screenshot is "evidence
+    // brought into the system," the same category `meeting.upload` already
+    // gates, not a reason to invent a new permission. An authorization-matrix
+    // change — requires human review before merge (AGENT_PROTOCOL.md).
+    'meeting.upload',
     'ai.query',
   ],
 

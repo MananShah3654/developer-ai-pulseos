@@ -46,6 +46,11 @@ function optionalString(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value);
 }
 
+/** Defaults to 0 rather than throwing — documents written before Milestone 11 never had this field. */
+function numberOrZero(value: unknown): number {
+  return typeof value === 'number' ? value : 0;
+}
+
 export const projectConverter = {
   toDoc(project: Project): Doc {
     return {
@@ -113,6 +118,7 @@ export const workItemConverter = {
       dueAt: toOptionalTimestamp(workItem.dueAt),
       source: workItem.source,
       externalLinks: workItem.externalLinks.map((link) => ({ ...link })),
+      failedTestCount: workItem.failedTestCount,
       createdAt: Timestamp.fromDate(workItem.createdAt),
       updatedAt: Timestamp.fromDate(workItem.updatedAt),
     };
@@ -139,6 +145,7 @@ export const workItemConverter = {
         externalId: link.externalId,
         url: link.url ?? null,
       })),
+      failedTestCount: numberOrZero(doc['failedTestCount']),
       createdAt: toDate(doc['createdAt'], 'workItem.createdAt'),
       updatedAt: toDate(doc['updatedAt'], 'workItem.updatedAt'),
     };

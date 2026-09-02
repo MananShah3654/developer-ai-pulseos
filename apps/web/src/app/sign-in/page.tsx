@@ -6,6 +6,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
 } from 'firebase/auth';
+import { ArrowRight, ShieldCheck, Sparkles, Workflow } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
@@ -16,7 +17,7 @@ import { getFirebaseAuthClient } from '@/lib/firebase-client';
  * Sign-in / sign-up (§8).
  *
  * The Firebase ID token obtained here is posted once to /api/auth/session and
- * then discarded. It is never stored in localStorage or a readable cookie —
+ * then discarded. It is never stored in localStorage or a readable cookie -
  * the server sets an httpOnly session cookie instead.
  */
 function SignInForm() {
@@ -84,72 +85,136 @@ function SignInForm() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {mode === 'sign-up' ? 'Create your account' : 'Sign in'}
-        </h1>
-        <p className="text-muted-foreground mt-1 text-sm">PulseOS</p>
-      </div>
+    <main className="mx-auto grid min-h-screen max-w-7xl gap-6 px-6 py-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-10">
+      <section className="shell-panel-strong relative overflow-hidden p-8 lg:p-12">
+        <div className="absolute inset-x-0 top-0 h-40 bg-[radial-gradient(circle_at_top_left,rgba(37,99,235,0.22),transparent_60%),radial-gradient(circle_at_top_right,rgba(14,165,233,0.18),transparent_45%)]" />
+        <div className="relative flex flex-col gap-8">
+          <div className="eyebrow">
+            <Sparkles className="size-4" />
+            PulseOS workspace access
+          </div>
 
-      <form onSubmit={handleEmailSubmit} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          Email
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className="border-input h-9 rounded-md border px-3 text-sm"
-          />
-        </label>
+          <div className="space-y-4">
+            <h1 className="max-w-xl text-4xl font-semibold tracking-tight text-balance text-slate-950 lg:text-5xl">
+              {mode === 'sign-up'
+                ? 'Create a calm operating layer for your team.'
+                : 'Step back into the execution cockpit.'}
+            </h1>
+            <p className="max-w-2xl text-base leading-7 text-slate-600 lg:text-lg">
+              Sign in to manage work, review AI actions, and keep delivery context visible to the
+              people building the product.
+            </p>
+          </div>
 
-        <label className="flex flex-col gap-1 text-sm">
-          Password
-          <input
-            type="password"
-            required
-            minLength={8}
-            autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className="border-input h-9 rounded-md border px-3 text-sm"
-          />
-        </label>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[
+              {
+                icon: Workflow,
+                title: 'One shared system',
+                body: 'Projects, work, meetings, and integrations point to the same execution story.',
+              },
+              {
+                icon: ShieldCheck,
+                title: 'Secure sessions',
+                body: 'Browser auth is exchanged for an httpOnly server session before product access.',
+              },
+              {
+                icon: ArrowRight,
+                title: 'Fast re-entry',
+                body: 'Jump from sign-in straight to the organization route you were heading toward.',
+              },
+            ].map((item) => (
+              <div key={item.title} className="rounded-[1.4rem] border border-white/70 bg-white/75 p-5">
+                <item.icon className="size-5 text-sky-700" />
+                <h2 className="mt-4 font-semibold text-slate-950">{item.title}</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">{item.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
-        {error !== null && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
+      <section className="shell-panel mx-auto w-full max-w-md p-6 lg:p-8">
+        <div className="space-y-2">
+          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-500">
+            {mode === 'sign-up' ? 'Create account' : 'Sign in'}
           </p>
-        )}
+          <h2 className="text-3xl font-semibold tracking-tight text-slate-950">
+            {mode === 'sign-up' ? 'Start your workspace' : 'Welcome back'}
+          </h2>
+          <p className="text-sm leading-6 text-slate-600">
+            Use email and password or continue with Google.
+          </p>
+        </div>
 
-        <Button type="submit" disabled={pending}>
-          {pending ? 'Working…' : mode === 'sign-up' ? 'Create account' : 'Sign in'}
-        </Button>
-      </form>
+        <form onSubmit={handleEmailSubmit} className="mt-6 flex flex-col gap-4">
+          <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+            Email
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="border-input h-11 rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
+            />
+          </label>
 
-      <Button variant="outline" onClick={handleGoogle} disabled={pending}>
-        Continue with Google
-      </Button>
+          <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+            Password
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="border-input h-11 rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
+            />
+          </label>
 
-      <button
-        type="button"
-        className="text-muted-foreground text-sm underline-offset-4 hover:underline"
-        onClick={() => {
-          setMode(mode === 'sign-up' ? 'sign-in' : 'sign-up');
-          setError(null);
-        }}
-      >
-        {mode === 'sign-up' ? 'Already have an account? Sign in' : 'New here? Create an account'}
-      </button>
+          {error !== null && (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          )}
+
+          <Button type="submit" className="mt-2 h-11 rounded-xl" disabled={pending}>
+            {pending ? 'Working...' : mode === 'sign-up' ? 'Create account' : 'Sign in'}
+          </Button>
+        </form>
+
+        <div className="mt-4 flex flex-col gap-3">
+          <Button
+            variant="outline"
+            className="h-11 rounded-xl bg-white"
+            onClick={handleGoogle}
+            disabled={pending}
+          >
+            Continue with Google
+          </Button>
+
+          <button
+            type="button"
+            className="text-sm text-slate-500 underline-offset-4 hover:text-slate-700 hover:underline"
+            onClick={() => {
+              setMode(mode === 'sign-up' ? 'sign-in' : 'sign-up');
+              setError(null);
+            }}
+          >
+            {mode === 'sign-up'
+              ? 'Already have an account? Sign in'
+              : 'New here? Create an account'}
+          </button>
+        </div>
+      </section>
     </main>
   );
 }
 
 export default function SignInPage() {
   return (
-    <Suspense fallback={<main className="p-6 text-sm">Loading…</main>}>
+    <Suspense fallback={<main className="p-6 text-sm">Loading...</main>}>
       <SignInForm />
     </Suspense>
   );

@@ -42,3 +42,6 @@ next-env.d.ts
 # LocalDiskObjectStorage's local-dev-only file store (§15) — real uploads,
 # never committed. Production uses Cloud Storage instead.
 .data/
+
+# Claude Code personal/local overrides — never committed (see .claude/settings.json for team-wide config, if any)
+.claude/settings.local.json

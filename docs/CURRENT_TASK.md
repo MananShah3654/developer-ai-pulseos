@@ -2,11 +2,11 @@
 
 ## Module
 
-Milestone 11 — QA
+Milestone 12 — Production Hardening
 
 ## Goal
 
-Not yet started. See `docs/milestones/milestone-11-qa.md`.
+Not yet started. See `docs/milestones/milestone-12-production-hardening.md`.
 
 ## Already Done
 
@@ -83,18 +83,46 @@ Milestone 9; `explainDeliverySignals` narrates deterministic reasons via
 `AIModelProvider.generateText` — never invents beyond the reasons handed to
 it. No new UI surfaces — wired into the existing Command Center page.
 
+**Milestone 11 — QA** (complete): `qa-orchestrator.ts` — `proposeBugFromQaReport`
+(report -> structured proposal -> duplicate check -> `Approval`, same
+propose-then-approve path every other write uses) and `suggestTestScenarios`
+(read-only, drafts scenarios from a task's requirement/acceptance criteria).
+Wired into `write-orchestrator.ts`'s `executeApproval`. `markWorkItemTestFailed`
+is now actually used by `changeWorkItemStatus` for the `FAILED` transition, so
+`failedTestCount` (Ready to Test vs. Retest) increments for real.
+`/org/[slug]/qa` workspace: five views (Ready to Test / Testing / Failed /
+Retest / Release Ready), task view (requirement/acceptance criteria/evidence/PR
+links — same "most recently updated project requirement" approach the Focus
+page already uses, since no `WorkItem -> Requirement` link exists), AI
+suggested tests, and the report-a-failure form with optional screenshot.
+Screenshot upload reuses `meeting.upload`, added to the `QA` role (an
+authorization-matrix change, reviewed and accepted this session per
+AGENT_PROTOCOL.md). `proposeBugFromQaReport` authorizes on `work.create`
+rather than `ai.execute` — that permission is PM/Manager/Owner-only elsewhere,
+but reporting a bug is QA's normal job. Verified by a unit test
+(`qa-bug-proposal-schema.test.ts`) and an integration test
+(`qa-orchestrator.test.ts`: report -> proposal -> approval -> linked Bug
+WorkItem, reject path, duplicate detection, permission refusal,
+suggest-tests), plus a real `next build` (every new route compiles and appears
+in the route manifest) and live unauthenticated requests confirming the auth
+gate. No "test notes" persistence was added — the failure-report textarea
+doubles as notes; no entity existed to extend, and building one felt
+disproportionate to the MVP bar. Full-repo `lint`/`typecheck`/`build`/`test`
+all pass. Not run against a signed-in browser session — no Java runtime is
+installed here, so the Firebase emulators have never run, for this or any
+prior milestone (gap #2 below).
+
 ## Implement Now
 
-Nothing in progress. Milestone 11 has not been started.
+Nothing in progress. Milestone 12 has not been started.
 
 ## Do Not Touch
 
-- QA workspace (Milestone 11)
 - Production deployment (Milestone 12)
 
 ## Next
 
-Milestone 11 — QA.
+Milestone 12 — Production Hardening.
 
 ---
 
@@ -107,7 +135,9 @@ These are real and should be closed before any deployment:
 2. **Firestore integration tests have never executed** — they require a Java
    runtime for the emulator, which is not installed. They skip loudly. Every
    Firestore repository is therefore unverified against a real Firestore —
-   including the fourteen added in Milestones 5-10.
+   including the ones added across Milestones 5-11. No milestone has ever
+   been driven by a signed-in user in a real browser session for the same
+   reason.
 3. **Invitations are not emailed.** The acceptance link is returned in the API
    response instead. Deliberately visible, not silent.
 4. **No rate limiting yet** (§52). Audit logging is real as of Milestone 5.
@@ -144,5 +174,7 @@ These are real and should be closed before any deployment:
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a
-second OAuth/App-auth flow and a public webhook endpoint — all require human
-approval before merge (AGENT_PROTOCOL.md, architecture §68).
+second OAuth/App-auth flow and a public webhook endpoint; Milestone 11 added
+`meeting.upload` to the `QA` role — all required human approval before merge
+(AGENT_PROTOCOL.md, architecture §68), and Milestone 11's was given this
+session.
