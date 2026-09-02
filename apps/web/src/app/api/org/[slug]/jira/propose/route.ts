@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { withErrorHandling } from '@/server/api-error';
 import { getServiceDeps } from '@/server/deps';
 import { getJiraServiceForOrg } from '@/server/jira';
+import { enforceRateLimit } from '@/server/rate-limit';
 import { requireTenantContext } from '@/server/request-context';
 
 export const runtime = 'nodejs';
@@ -18,6 +19,7 @@ interface RouteParams {
 export const POST = withErrorHandling(async (request: Request, { params }: RouteParams) => {
   const { slug } = await params;
   const { ctx } = await requireTenantContext(slug);
+  await enforceRateLimit(ctx, 'AI_ACTION');
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const projectId = body?.['projectId'];

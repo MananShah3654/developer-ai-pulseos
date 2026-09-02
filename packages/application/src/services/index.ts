@@ -8,4 +8,5 @@ export * from './invitation-service';
 export * from './meeting-service';
 export * from './membership-service';
 export * from './organization-service';
+export * from './usage-service';
 export * from './work-service';

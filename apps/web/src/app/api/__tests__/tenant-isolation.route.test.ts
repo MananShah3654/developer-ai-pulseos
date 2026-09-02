@@ -56,7 +56,7 @@ vi.mock('@pulseos/auth', async (importOriginal) => {
   };
 });
 
-const { createInMemoryRepositories } = await import('@pulseos/database');
+const { createInMemoryRepositories, InMemoryRateLimiter } = await import('@pulseos/database');
 const { fixedClock, sequentialIdGenerator } = await import('@pulseos/application');
 
 let testDeps: Awaited<ReturnType<typeof buildDeps>>;
@@ -66,6 +66,7 @@ function buildDeps() {
     repos: createInMemoryRepositories(),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     ids: sequentialIdGenerator(),
+    rateLimiter: new InMemoryRateLimiter(),
   };
 }
 

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 
 import { withErrorHandling } from '@/server/api-error';
 import { getServiceDeps } from '@/server/deps';
+import { enforceRateLimit } from '@/server/rate-limit';
 import { requireTenantContext } from '@/server/request-context';
 
 export const runtime = 'nodejs';
@@ -33,6 +34,7 @@ export const GET = withErrorHandling(async (_request: Request, { params }: Route
 export const POST = withErrorHandling(async (request: Request, { params }: RouteParams) => {
   const { slug } = await params;
   const { ctx } = await requireTenantContext(slug);
+  await enforceRateLimit(ctx, 'WRITE');
 
   const body: unknown = await request.json().catch(() => null);
   const name = (body as { name?: unknown } | null)?.name;

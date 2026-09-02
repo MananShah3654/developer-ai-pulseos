@@ -103,3 +103,8 @@ export const MEETING_COLLECTIONS = {
   meetings: 'meetings',
   commitments: 'commitments',
 } as const;
+
+/** Rate-limit counters (§52, §55, Milestone 12) — not tenant-scoped documents, just shared counters. */
+export const RATE_LIMIT_COLLECTIONS = {
+  rateLimits: 'rateLimits',
+} as const;

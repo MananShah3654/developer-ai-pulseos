@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 
 import { withErrorHandling } from '@/server/api-error';
 import { getServiceDeps } from '@/server/deps';
+import { beginOAuthState, JIRA_OAUTH_STATE_COOKIE } from '@/server/oauth-state';
 import { requireTenantContext } from '@/server/request-context';
 
 export const runtime = 'nodejs';
@@ -26,10 +27,10 @@ interface RouteParams {
  * would mean registering a new URL by hand for every team that wants to
  * connect their own Jira, which isn't real self-service. `state` carries
  * the org slug across the round trip instead — same pattern as the GitHub
- * App install flow (`github/connect/route.ts`). The actual authorization
- * boundary doesn't move: the callback still requires the browser completing
- * it to hold a session for that exact org with `jira.write`, so a guessed
- * or replayed `state` alone grants nothing.
+ * App install flow (`github/connect/route.ts`) — bound to a random nonce
+ * cookie (`beginOAuthState`, §52) so a forged or replayed `state` cannot be
+ * completed by tricking a different, legitimately-authorized session into
+ * finishing someone else's OAuth attempt.
  */
 export const POST = withErrorHandling(async (request: Request, { params }: RouteParams) => {
   const { slug } = await params;
@@ -49,7 +50,8 @@ export const POST = withErrorHandling(async (request: Request, { params }: Route
   }
 
   const redirectUri = new URL('/api/jira/callback', request.url).toString();
-  const authorizeUrl = buildJiraAuthorizeUrl({ clientId, redirectUri, state: slug });
+  const state = await beginOAuthState(JIRA_OAUTH_STATE_COOKIE, slug);
+  const authorizeUrl = buildJiraAuthorizeUrl({ clientId, redirectUri, state });
 
   return NextResponse.json({ mock: false, authorizeUrl });
 });

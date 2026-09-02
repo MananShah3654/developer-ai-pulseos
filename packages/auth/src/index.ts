@@ -1,3 +1,5 @@
+import 'server-only';
+
 /**
  * @pulseos/auth
  *
@@ -8,7 +10,10 @@
  * - Firebase Admin bootstrap and session cookie handling (§8)
  * - tenant context resolution (§7)
  *
- * Server-side only — the Admin SDK bypasses Firestore security rules.
+ * Server-side only — the Admin SDK bypasses Firestore security rules. The
+ * `server-only` import above turns an accidental client-component import
+ * into a build-time failure (§52) rather than relying on the Admin SDK's
+ * Node built-ins to fail the browser bundle incidentally.
  */
 
 export * from './authorize';

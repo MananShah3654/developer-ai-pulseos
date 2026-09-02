@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { withErrorHandling } from '@/server/api-error';
 import { getServiceDeps } from '@/server/deps';
+import { enforceRateLimit } from '@/server/rate-limit';
 import { requireTenantContext } from '@/server/request-context';
 
 export const runtime = 'nodejs';
@@ -42,6 +43,7 @@ export const GET = withErrorHandling(async (_request: Request, { params }: Route
 export const POST = withErrorHandling(async (request: Request, { params }: RouteParams) => {
   const { slug } = await params;
   const { ctx } = await requireTenantContext(slug);
+  await enforceRateLimit(ctx, 'AI_ACTION');
 
   const formData = await request.formData().catch(() => null);
   const file = formData?.get('file');

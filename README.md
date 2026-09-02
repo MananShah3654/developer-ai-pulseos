@@ -3,32 +3,37 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete.** Sign up, create an org, create
-> projects and work items, move them through a server-enforced workflow.
-> Owner/Manager get a Command Center with deterministic risk, real GitHub
-> delivery signals, commitment risk, and an AI narration layer that only
-> explains real facts. Developer gets a Focus Cockpit with an explainable
-> ranking; QA gets a workspace with five status-based views and
-> requirement/evidence/PR context per task. Ask the AI a grounded question, or
-> upload a document or a meeting recording — either produces evidence-linked
-> proposals a manager approves before anything real is created, the same
-> approval path Jira writes, GitHub correlation, and now QA bug reports all
-> use. The platform's core demo scenario — meeting → bug proposal → approval
-> → Jira issue → developer's #1 focus — runs end to end as one test.
+> **Current state: Milestones 0–11 complete, Milestone 12 (Production
+> Hardening) in progress.** Sign up, create an org, create projects and work
+> items, move them through a server-enforced workflow. Owner/Manager get a
+> Command Center with deterministic risk, real GitHub delivery signals,
+> commitment risk, and an AI narration layer that only explains real facts.
+> Developer gets a Focus Cockpit with an explainable ranking; QA gets a
+> workspace with five status-based views and requirement/evidence/PR context
+> per task. Ask the AI a grounded question, or upload a document or a meeting
+> recording — either produces evidence-linked proposals a manager approves
+> before anything real is created, the same approval path Jira writes, GitHub
+> correlation, and QA bug reports all use. The platform's core demo scenario —
+> meeting → bug proposal → approval → Jira issue → developer's #1 focus —
+> runs end to end as one test.
 >
 > No real Jira, GitHub App, Anthropic, or transcription credentials are
 > configured in this environment, so labelled mock adapters run in their
 > place — real code behind each (transcription is the one exception: no
-> vendor was ever named to build a real adapter for). Milestone 11 carries one
-> authorization-matrix change (`QA` gains `meeting.upload`, reused for
-> screenshot evidence rather than inventing a new permission) — reviewed and
-> accepted this session per AGENT_PROTOCOL.md's human-approval gate. No Java
-> runtime is installed in this environment, so — same as every milestone
-> before it — Milestone 11 has never run against the Firebase emulators or
-> been clicked through by a signed-in user; it is instead verified by a real
-> `next build` (every new route compiles and appears in the route manifest)
-> and live unauthenticated requests confirming the auth gate behaves
-> correctly, on top of the automated test suite.
+> vendor was ever named to build a real adapter for). No Java runtime is
+> installed here either, so no milestone has ever run against the Firebase
+> emulators or been clicked through by a signed-in user in a browser.
+>
+> Milestone 12 so far: a full §52 security-checklist walk (with evidence,
+> not just assertions) found and fixed two real gaps — an OAuth "connect"
+> CSRF hole and an unvalidated sign-in redirect target — plus added rate
+> limiting (previously entirely absent) and compile-time `server-only`
+> guards on `@pulseos/auth`/`@pulseos/database`, a usage-tracking summary
+> (§54), and a retry/idempotency review of every webhook and event
+> consumer. Still open: full E2E automation in CI, and Cloud Run deploy
+> verification (blocked here — no GCP credentials, and deployment requires
+> explicit human authorization regardless). See
+> [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
 
 ## What we set out to achieve
 
@@ -122,7 +127,7 @@ risk explained from real signals.
 | [9 — Meeting Intelligence](docs/milestones/milestone-09-meeting-intelligence.md)              | Recordings → decisions, commitments, work           | ✅ Complete    |
 | [10 — Risk & Focus Intelligence](docs/milestones/milestone-10-risk-and-focus-intelligence.md) | Real signals feed risk; AI explains, never invents  | ✅ Complete    |
 | [11 — QA](docs/milestones/milestone-11-qa.md)                                                 | QA workspace, failed test → evidenced bug           | ✅ Complete    |
-| [12 — Production Hardening](docs/milestones/milestone-12-production-hardening.md)             | Observability, cost controls, security pass         | ⬜ Not started |
+| [12 — Production Hardening](docs/milestones/milestone-12-production-hardening.md)             | Observability, cost controls, security pass         | 🚧 In progress |
 
 The full §4 chain — evidence → decision → work → code → QA → outcome — now
 runs end to end; only production hardening remains.
@@ -298,9 +303,39 @@ Current state and carried-forward gaps are tracked in
   same "evidence upload" category `document-service.ts` already reasons
   from) so a tester can attach a screenshot.
 
+**Production Hardening (Milestone 12 — in progress)**
+
+- A full §52 security-checklist walk (evidence-based, file:line citations,
+  not assertions) found two real vulnerabilities, both fixed and tested:
+  an OAuth "connect" CSRF hole (`state` was just the org slug — see
+  [docs/security.md](docs/security.md#oauth-connect-csrf-protection)) and
+  an open redirect on `/sign-in?next=`.
+- Rate limiting (§52) — previously entirely absent. A fixed-window
+  `RateLimiter` (`@pulseos/database`), Firestore-backed for real
+  cross-instance correctness and in-memory for local dev/tests, applied to
+  every AI-triggered external action and the core write endpoints.
+- Compile-time `server-only` guards on `@pulseos/auth` and
+  `@pulseos/database` — an accidental client import now fails the build
+  instead of relying on the Admin SDK's Node built-ins failing incidentally.
+- Usage tracking (§54) — `getUsageSummary` aggregates AI requests, tokens,
+  tool calls, meeting minutes, documents, and storage bytes per
+  organization from data already recorded, no billing implementation, no
+  new persisted entity. `GET /api/org/[slug]/usage`.
+- Retry/idempotency review across every webhook and event consumer: the
+  GitHub webhook is already idempotent (deliveryId-keyed, Milestone 7); no
+  Pub/Sub consumer exists yet to review (`workers/event-processing` is
+  still an intentional stub, `InProcessEventPublisher` has no redelivery
+  semantics); documented one real remaining gap — synchronous
+  document/meeting upload processing has no idempotency key, so a
+  client-side retry of the same upload could create a duplicate extraction.
+- Not yet done: full E2E scenario automation in CI, Cloud Run deploy
+  verification (blocked — no GCP credentials here, and deployment requires
+  explicit human authorization regardless of environment), and the
+  production Secret Manager-backed `SecretStore`.
+
 ### Verified by tests
 
-283 passing tests (10 skip without the Firestore emulator), including two
+300 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):
@@ -313,6 +348,9 @@ issue → developer's #1 focus):
   one are byte-identical.
 - **Transition enforcement** — an illegal status change requested directly
   through the API is rejected with `CONFLICT`.
+- **OAuth state CSRF** — a forged or replayed `state`, a state whose nonce
+  doesn't match the issuing browser's cookie, and a reused (already
+  consumed) state are all rejected.
 
 ## Requirements
 
@@ -444,8 +482,15 @@ Manager. Only `NEXT_PUBLIC_*` variables reach the browser.
 
 Real, and to be closed before any deployment:
 
-1. **The Docker image has never been built.** Docker is not installed on the
-   development machine and no git remote exists, so CI has never run either.
+1. **CI has run and passed against `main`** (lint, typecheck, test, build,
+   and a real Docker image build — see `.github/workflows/ci.yml`), but only
+   against the commit `main` was last pushed at; the workflow triggers on
+   push to `main`, on pull requests, and on manual dispatch, not on push to
+   `dev`, so `dev`'s work (including everything in this milestone) has not
+   yet been validated by CI in the cloud. Docker itself is still not
+   installed on this development machine, so a local `docker build` remains
+   unverified here specifically — CI's build is the only real evidence a
+   Docker image builds at all.
 2. **Firestore integration tests have never executed** — they need a JRE for
    the emulator. Every Firestore repository is therefore unverified against
    real Firestore, including the ones added across Milestones 5-11; the

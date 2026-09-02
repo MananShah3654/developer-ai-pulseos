@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 
 import { withErrorHandling } from '@/server/api-error';
 import { getServiceDeps } from '@/server/deps';
+import { beginOAuthState, GITHUB_OAUTH_STATE_COOKIE } from '@/server/oauth-state';
 import { requireTenantContext } from '@/server/request-context';
 
 export const runtime = 'nodejs';
@@ -23,9 +24,10 @@ interface RouteParams {
  * redirect), so `state` carries the org slug across the round trip:
  * `/api/github/callback` (outside `/org/[slug]`, since GitHub always
  * returns to that one fixed URL) reads it back and resolves the org from
- * it. The real authorization boundary is unchanged either way — the
- * callback still requires the caller's own session to be a member of that
- * org with `organization.manage` before anything is written.
+ * it — bound to a random nonce cookie (`beginOAuthState`, §52) so a forged
+ * or replayed `state` cannot be completed by tricking a different,
+ * legitimately-authorized session into finishing someone else's install
+ * attempt.
  */
 export const POST = withErrorHandling(async (_request: Request, { params }: RouteParams) => {
   const { slug } = await params;
@@ -41,7 +43,8 @@ export const POST = withErrorHandling(async (_request: Request, { params }: Rout
     return NextResponse.json({ mock: true, status: account.status });
   }
 
-  return NextResponse.json({ mock: false, installUrl: buildGitHubAppInstallUrl(appSlug, slug) });
+  const state = await beginOAuthState(GITHUB_OAUTH_STATE_COOKIE, slug);
+  return NextResponse.json({ mock: false, installUrl: buildGitHubAppInstallUrl(appSlug, state) });
 });
 
 /**

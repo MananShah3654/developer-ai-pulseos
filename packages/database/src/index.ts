@@ -1,9 +1,15 @@
+import 'server-only';
+
 /**
  * @pulseos/database
  *
  * Repository interfaces and their implementations. Business logic depends on
  * the interfaces in ./repositories, never on a concrete database (§6.1) —
  * swapping Firestore for Postgres later must not touch a service.
+ *
+ * The `server-only` import above (§52) turns an accidental client-component
+ * import into a build-time failure rather than relying on the Admin SDK's
+ * Node built-ins to fail the browser bundle incidentally.
  */
 
 export * from './firestore/ai-converters';
@@ -28,6 +34,10 @@ export * from './in-memory/in-memory-integration-repositories';
 export * from './in-memory/in-memory-meeting-repositories';
 export * from './in-memory/in-memory-repositories';
 export * from './in-memory/in-memory-work-repositories';
+export * from './rate-limit/firestore-rate-limiter';
+export * from './rate-limit/in-memory-rate-limiter';
+export * from './rate-limit/rate-limiter';
+export * from './rate-limit/select-rate-limiter';
 export * from './repositories/ai-ports';
 export * from './repositories/document-ports';
 export * from './repositories/github-ports';

@@ -14,8 +14,10 @@ import {
   createFirestoreWorkRepositories,
   type DocumentRepositories,
   type GitHubRepositories,
+  getRateLimiter,
   type IntegrationRepositories,
   type MeetingRepositories,
+  type RateLimiter,
 } from '@pulseos/database';
 import {
   type AIModelProvider,
@@ -55,6 +57,7 @@ export type AppDeps = ServiceDeps &
     secrets: SecretStore;
     events: EventPublisher;
     storage: ObjectStorage;
+    rateLimiter: RateLimiter;
   };
 
 let deps: AppDeps | undefined;
@@ -77,6 +80,7 @@ export function getServiceDeps(): AppDeps {
     secrets: new EnvSecretStore(),
     events: new InProcessEventPublisher(),
     storage: getObjectStorage(),
+    rateLimiter: getRateLimiter(),
   };
 
   return deps;

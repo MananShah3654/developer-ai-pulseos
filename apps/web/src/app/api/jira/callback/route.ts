@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { withErrorHandling } from '@/server/api-error';
 import { getServiceDeps } from '@/server/deps';
+import { consumeOAuthState, JIRA_OAUTH_STATE_COOKIE } from '@/server/oauth-state';
 import { requireTenantContext } from '@/server/request-context';
 
 export const runtime = 'nodejs';
@@ -13,10 +14,13 @@ export const dynamic = 'force-dynamic';
 /**
  * The Atlassian OAuth app's one fixed callback URL (§26) — registered once,
  * not per organization; see `connect/route.ts`'s doc comment for why.
- * `state` (round-tripped from there) carries the org slug; the caller's own
- * session still has to belong to that org with `jira.write` for
- * `saveJiraConnection` to succeed, so a guessed or replayed `state` alone
- * grants nothing — same reasoning as the GitHub App install callback.
+ * `state` (round-tripped from there) carries the org slug and is verified
+ * against the nonce cookie `beginOAuthState` set (`consumeOAuthState`,
+ * §52) before anything is trusted — the caller's own session also has to
+ * belong to that org with `jira.write` for `saveJiraConnection` to succeed,
+ * but that alone does not stop a different session from being tricked into
+ * completing someone else's OAuth attempt, which the state/nonce check
+ * does.
  *
  * Real code, unverified live until a team actually completes this round
  * trip — see `jira-cloud-service.ts`'s doc comment for the same caveat.
@@ -27,15 +31,16 @@ export const dynamic = 'force-dynamic';
 export const GET = withErrorHandling(async (request: Request) => {
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
-  const slug = url.searchParams.get('state');
+  const state = url.searchParams.get('state');
 
-  if (code === null || slug === null || slug.length === 0) {
+  if (code === null) {
     throw validationError('Invalid Jira OAuth callback', {
       code: 'jira.callback_invalid',
       userMessage: 'The Jira connection could not be completed. Try connecting again.',
     });
   }
 
+  const slug = await consumeOAuthState(JIRA_OAUTH_STATE_COOKIE, state);
   const { ctx } = await requireTenantContext(slug);
   const deps = getServiceDeps();
 

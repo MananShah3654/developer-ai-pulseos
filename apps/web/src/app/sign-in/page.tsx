@@ -20,10 +20,23 @@ import { getFirebaseAuthClient } from '@/lib/firebase-client';
  * then discarded. It is never stored in localStorage or a readable cookie -
  * the server sets an httpOnly session cookie instead.
  */
+/**
+ * `next` comes from the URL query string — anyone can link to `/sign-in`
+ * with an arbitrary value. Only a same-origin relative path is safe to hand
+ * to `router.push` (§52): a bare `/` prevents `//evil.example` (protocol-
+ * relative) and `https://evil.example` (absolute) from ever being used to
+ * redirect a freshly-authenticated user off-site.
+ */
+function safeNextPath(value: string | null): string {
+  if (value === null || !value.startsWith('/') || value.startsWith('//')) return '/';
+
+  return value;
+}
+
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get('next') ?? '/';
+  const next = safeNextPath(searchParams.get('next'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

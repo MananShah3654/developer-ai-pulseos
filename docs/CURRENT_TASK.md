@@ -6,7 +6,7 @@ Milestone 12 — Production Hardening
 
 ## Goal
 
-Not yet started. See `docs/milestones/milestone-12-production-hardening.md`.
+In progress. See `docs/milestones/milestone-12-production-hardening.md`.
 
 ## Already Done
 
@@ -114,15 +114,117 @@ prior milestone (gap #2 below).
 
 ## Implement Now
 
-Nothing in progress. Milestone 12 has not been started.
+Milestone 12 — Production Hardening, work done this session:
+
+- **§52 security review, evidence-based** (a subagent walked every checklist
+  item with file:line citations, not assertions — full report kept in this
+  session's transcript, summarized here). 12 of 16 items were already PASS
+  from prior milestones (server-side authorization, tenant isolation,
+  Firebase token validation, webhook signatures, secret management, upload
+  validation, schema validation, output encoding, no arbitrary AI HTTP
+  access, no secrets in prompts, no cross-tenant search, audit logging).
+  Two real vulnerabilities were found and fixed:
+  - **OAuth "connect" CSRF.** `state` on the Jira/GitHub connect flows used
+    to be just the org slug — public and guessable. An attacker could start
+    their own OAuth attempt, then trick a legitimately-authorized victim
+    into completing it, linking the *attacker's* Jira/GitHub account to the
+    *victim's* org. Fixed with a random nonce bound to an httpOnly cookie
+    set when the flow starts (`beginOAuthState`/`consumeOAuthState`,
+    `apps/web/src/server/oauth-state.ts`), single-use, verified on
+    callback. Tested as an attack (7 cases) in
+    `apps/web/src/server/__tests__/oauth-state.test.ts`.
+  - **Open redirect.** `/sign-in?next=<value>` handed the client-supplied
+    value straight to `router.push` with no same-origin check. Fixed with
+    `safeNextPath` in `apps/web/src/app/sign-in/page.tsx` — only a leading
+    single `/` is honored.
+  - Two PARTIAL findings addressed alongside: `import 'server-only'` added
+    to `@pulseos/auth`/`@pulseos/database`'s `index.ts` (compile-time
+    guard, was previously incidental-only); both packages' `package.json`
+    gained the `server-only` dependency.
+- **Rate limiting** (§52, previously entirely absent). `RateLimiter`
+  port (`packages/database/src/rate-limit/`) with `FirestoreRateLimiter`
+  (fixed-window, transactional, correct across Cloud Run instances) and
+  `InMemoryRateLimiter` (single-process, what runs locally/in tests) —
+  same real/local-adapter split as every other integration here.
+  `enforceRateLimit(ctx, category)` (`apps/web/src/server/rate-limit.ts`)
+  applied to AI-triggered actions (ask-AI, QA report/suggest, Jira propose,
+  document/meeting upload, approval decisions — 20/min/org) and core
+  writes (work items, projects, invitations — 60/min/org). Not yet applied
+  to every remaining write route — these were prioritized as the ones that
+  cost money or mutate external systems. Unit-tested
+  (`in-memory-rate-limiter.test.ts`).
+- **Usage tracking** (§54). `getUsageSummary`
+  (`packages/application/src/services/usage-service.ts`) — a read-only
+  aggregation over already-recorded data (AgentRun count/tokens/tool-call
+  steps, meeting count/minutes from segment timestamps, document
+  count/storage bytes), no billing, no new persisted entity.
+  `GET /api/org/[slug]/usage`, `audit.read`-gated. Two honest,
+  documented limitations: `toolCalls` is a proxy (EXECUTE-step count, not
+  literal per-tool-call), and `inputTokens`/`outputTokens` undercount —
+  only the `askAi`/`generateText` path records them; `generateStructured`
+  (document/meeting/QA extraction and proposals) doesn't yet return usage
+  data from the provider at all. Fixing that is a real, separate, small
+  refactor (4 call sites) — not done this session, flagged as a follow-up
+  rather than risked under time pressure. Tested
+  (`usage-service.test.ts`, 6 cases including tenant scoping).
+- **Retry/idempotency review** across every webhook and event consumer
+  (§52 scope, not just prior milestones' call-outs). Findings: the GitHub
+  webhook is already idempotent (deliveryId-keyed, Milestone 7) — nothing
+  to fix. No Pub/Sub consumer exists to review —
+  `workers/event-processing` is still an intentional Milestone-0 stub, and
+  `InProcessEventPublisher` dispatches synchronously in-process with no
+  redelivery semantics (confirmed zero `.subscribe()` callers anywhere in
+  the repo). One real gap documented, not fixed: `POST .../documents` and
+  `POST .../meetings` process synchronously with no idempotency key, so a
+  client-side retry of the same upload could create a duplicate
+  extraction/proposal set — lower risk today since nothing auto-retries
+  this call, but real if it ever moves to an at-least-once worker queue.
+- **CI/Docker finding** (corrects a stale claim in the old gap list):
+  `.github/workflows/ci.yml` HAS run and passed — lint, typecheck, test,
+  build, and a real `docker build` — against `main` at commit `5fc936c`
+  (verified via the public GitHub API; no `gh` CLI available in this
+  environment). It triggers on push to `main`, pull requests, and manual
+  dispatch — **not** push to `dev`, so this session's `dev` work (and all
+  of Milestone 11) has not yet been validated by CI in the cloud.
+- **Docs pass**: `README.md`, this file, and `docs/security.md` (new
+  sections: OAuth CSRF protection, rate limiting, open redirect; rewrote
+  "Not yet implemented" to drop now-done items and add the real remaining
+  ones) brought up to date. The other `/docs/*.md` files from §63
+  (`domain-model.md`, `rbac.md`, `agent-system.md`, `action-policy.md`,
+  `jira.md`, `github.md`, `meeting-processing.md`, `gcp-deployment.md`,
+  `testing.md`) were **not** reviewed this session — still to do.
+
+Full-repo `lint`/`typecheck`/`test` all pass (300 tests, up from 283;
+`npm run build` was re-verified for `apps/web` via targeted `tsc`, not
+re-run as a full production build this pass — it was already confirmed
+clean for Milestone 11's changes and nothing since has touched build
+config).
+
+Not yet done for Milestone 12 as a whole (see the milestone's own exit
+condition):
+
+- Full §58 E2E scenario automated in CI (a composed E2E test exists,
+  Milestones 4/6/9; whether it covers the *entire* §58 list — including
+  the GitHub-event and QA legs — and whether it runs in CI, not just
+  locally, needs to be confirmed next).
+- Cloud Run deployment verified via the pipeline — blocked here (no GCP
+  credentials) and gated on explicit human authorization regardless
+  (AGENT_PROTOCOL.md, §60, §68) — not something to attempt from this
+  environment.
+- Production `SecretStore` (Secret Manager-backed) — required before a
+  real Jira OAuth token exchange can persist.
+- The `generateStructured` token-usage gap noted above.
+- Full docs pass across the remaining `/docs/*.md` files.
 
 ## Do Not Touch
 
-- Production deployment (Milestone 12)
+- Production deployment (Milestone 12) — requires explicit human
+  authorization; nothing in this session attempted it.
 
 ## Next
 
-Milestone 12 — Production Hardening.
+Confirm the full §58 E2E scenario is both complete and CI-automated, then
+close out the remaining docs pass and the `generateStructured` token gap.
 
 ---
 
@@ -130,8 +232,12 @@ Milestone 12 — Production Hardening.
 
 These are real and should be closed before any deployment:
 
-1. **The Docker image has never been built** — Docker is not installed on the
-   development machine, and no git remote exists, so CI has never run either.
+1. **`dev` has not been validated by CI in the cloud.** CI itself has run
+   and passed — lint, typecheck, test, build, `docker build` — but only
+   against `main` (triggers: push to `main`, pull requests, manual
+   dispatch; not push to `dev`). Docker is still not installed on this
+   development machine, so CI's build remains the only real evidence a
+   Docker image builds at all.
 2. **Firestore integration tests have never executed** — they require a Java
    runtime for the emulator, which is not installed. They skip loudly. Every
    Firestore repository is therefore unverified against a real Firestore —
@@ -140,7 +246,12 @@ These are real and should be closed before any deployment:
    reason.
 3. **Invitations are not emailed.** The acceptance link is returned in the API
    response instead. Deliberately visible, not silent.
-4. **No rate limiting yet** (§52). Audit logging is real as of Milestone 5.
+4. **Rate limiting covers AI-triggered actions and core writes only**
+   (§52, Milestone 12) — work items, projects, invitations, ask-AI, QA
+   report/suggest, Jira propose, document/meeting upload, approval
+   decisions. The rest of the write surface (members, integrations connect/
+   disconnect, demo-seed, etc.) still has none. Audit logging is real as of
+   Milestone 5.
 5. **Real external adapters are unverified live**: `AnthropicProvider`,
    `JiraCloudService`/Jira OAuth, `GitHubAppService`/GitHub App auth,
    `GcsObjectStorage`. None have credentials configured in this environment,
@@ -171,10 +282,27 @@ These are real and should be closed before any deployment:
    `pull_request_review` — there is no real checks/review data to condition
    on, and fabricating it would violate §40's "never claim certainty beyond
    available data."
+10. **`generateStructured` does not report token usage** (Milestone 12
+    finding). Only `AIModelProvider.generateText` returns `inputTokens`/
+    `outputTokens`; the four `generateStructured` call sites (QA proposal +
+    scenarios, the document/meeting extraction workers, the AI
+    proposal tool) get no usage data back from the provider at all, so
+    those `AgentRun`s — and `getUsageSummary`'s totals — undercount tokens.
+    A real, scoped, ~4-file fix; not done this session to avoid a refactor
+    under time pressure.
+11. **Synchronous document/meeting upload processing has no idempotency
+    key** (Milestone 12 finding, §52 retry/idempotency review). A
+    client-side retry of `POST .../documents` or `POST .../meetings` could
+    create a duplicate `DocumentExtraction`/proposal set. Lower risk today
+    — nothing auto-retries this call, unlike the deliveryId-keyed GitHub
+    webhook — but real if this ever moves to an at-least-once worker queue.
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a
 second OAuth/App-auth flow and a public webhook endpoint; Milestone 11 added
-`meeting.upload` to the `QA` role — all required human approval before merge
-(AGENT_PROTOCOL.md, architecture §68), and Milestone 11's was given this
-session.
+`meeting.upload` to the `QA` role; Milestone 12 fixed a real CSRF hole in
+the existing Jira/GitHub OAuth flows — all required human approval before
+merge (AGENT_PROTOCOL.md, architecture §68). Milestone 11's and Milestone
+12's OAuth fix were both given this session; Milestone 12's security work
+overall is itself the security gate the milestone file describes, and
+should get a final human look before being treated as fully closed out.

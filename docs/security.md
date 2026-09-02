@@ -1,7 +1,13 @@
 # Security
 
 > **Status:** in progress — Milestone 1 establishes the security boundary.
-> Hardened further in Milestone 12.
+> Milestone 12 (hardening) is underway: a full §52 checklist walk found two
+> real gaps — OAuth "connect" CSRF and an unvalidated sign-in redirect —
+> both fixed and tested below, plus rate limiting (previously entirely
+> missing) and compile-time `server-only` guards on `@pulseos/auth`/
+> `@pulseos/database`. Not yet done: full E2E automation in CI, Cloud Run
+> deploy verification, and the production Secret Manager-backed
+> `SecretStore` (see "Not yet implemented").
 >
 > Product-level source of truth remains [architecture.md](architecture.md);
 > this file records how the requirements in §7, §9, §52 and §53 are actually
@@ -105,7 +111,71 @@ server using the Admin SDK, which bypasses rules. A browser holding a valid
 Firebase ID token must not be able to reach tenant data directly, because that
 path would skip the authorization layer.
 
-`@pulseos/database` must therefore only ever be imported by server-side code.
+`@pulseos/database` must therefore only ever be imported by server-side code
+— enforced at compile time, not just by convention: both `@pulseos/database`
+and `@pulseos/auth` import `server-only` at the top of their `index.ts`, so
+an accidental import from a `'use client'` component fails the build
+immediately instead of relying on the Admin SDK's Node built-ins to fail the
+browser bundle incidentally (Milestone 12).
+
+## OAuth "connect" CSRF protection
+
+The Jira and GitHub OAuth flows (`jira/connect`, `jira/callback`,
+`github/connect`, `github/callback`) each have one fixed, globally-
+registered callback URL rather than a per-organization one — the org slug
+has to travel through the OAuth `state` parameter for the callback to know
+which org to link.
+
+Passing the slug alone as `state` (Milestones 6–7's original approach) is
+not CSRF protection — it is public and guessable. An attacker can start
+their own authorization, then trick a legitimately-authorized victim (who
+already has `jira.write`/`organization.manage` on their own org) into
+visiting the callback URL with the attacker's `code`/`installation_id` and
+`state=<victim-org-slug>`. The victim's own session completes the exchange,
+silently linking the **attacker's** external account to the **victim's**
+organization — "the caller's session still needs permission" defends
+against unauthorized *access*, not this account-linking CSRF, which
+specifically exploits a legitimately-permissioned victim.
+
+Fixed in Milestone 12 (`apps/web/src/server/oauth-state.ts`): `state` now
+carries a random nonce, generated and stored in an httpOnly, `sameSite=lax`
+cookie the moment the flow starts (`beginOAuthState`), and verified against
+that cookie on callback (`consumeOAuthState`) — single-use, 10-minute
+expiry. Only the browser that actually initiated a given attempt holds the
+matching cookie, so a forged or replayed `state` is rejected before
+anything is written. Tested as an attack in
+`apps/web/src/server/__tests__/oauth-state.test.ts`.
+
+## Rate limiting
+
+Previously entirely absent (§52). Milestone 12 adds a fixed-window counter
+(`RateLimiter`, `@pulseos/database`) keyed per-organization-per-category,
+with a real Firestore-backed implementation (correct across every Cloud Run
+instance, since the count lives in one shared, transactionally-locked
+document) and a single-process in-memory one for local development and
+tests — the same real-adapter/local-adapter split every other integration
+in this codebase already uses.
+
+Applied via `enforceRateLimit(ctx, category)`
+(`apps/web/src/server/rate-limit.ts`) to every AI-triggered external action
+(ask-AI, QA report/suggest, Jira propose, document/meeting upload, approval
+decisions — 20/minute per organization) and the core write endpoints (work
+items, projects, invitations — 60/minute per organization). Exceeding the
+limit returns `429 RATE_LIMITED`. Not yet applied to every remaining write
+route in the app — the categories above were prioritized as the ones that
+cost real money (LLM tokens) or mutate external systems, per the milestone's
+own scope; extending coverage to the rest is a straightforward follow-up
+using the same helper.
+
+## Open redirect
+
+`GET /sign-in?next=<path>` used to hand the client-supplied `next` value
+straight to `router.push` after authentication, with no validation that it
+stayed same-origin — a crafted link (`?next=https://evil.example` or
+`?next=//evil.example`) could redirect a freshly-authenticated user off-site
+immediately after sign-in. Fixed in Milestone 12 (`safeNextPath` in
+`apps/web/src/app/sign-in/page.tsx`): `next` is only honored when it starts
+with a single `/` and not `//`, otherwise it falls back to `/`.
 
 ## Error handling
 
@@ -142,10 +212,24 @@ initializes without them when `FIRESTORE_EMULATOR_HOST` is set.
 
 Tracked, not forgotten:
 
-- Rate limiting (§52)
-- Email delivery for invitations — the acceptance link is currently returned
-  in the API response instead of being emailed, which is a visible gap, not a
-  silent one. It must be replaced before any real deployment.
-- Audit logging of important writes (§24)
-- OAuth state validation and webhook signature validation (Milestones 6–7)
-- Upload MIME/size validation (Milestone 8)
+- **Production `SecretStore`.** `EnvSecretStore` only reads from the
+  environment and refuses writes by design (§53) — a Secret-Manager-backed
+  implementation is required before a real Jira OAuth token exchange can
+  persist its result.
+- **Email delivery for invitations** — the acceptance link is currently
+  returned in the API response instead of being emailed, which is a visible
+  gap, not a silent one. It must be replaced before any real deployment.
+- **Rate limiting on the remaining write endpoints.** Milestone 12 covers
+  AI-triggered actions and the core work/project/invitation writes (see
+  "Rate limiting" above); the rest of the write surface still has none.
+- **Idempotency of synchronous document/meeting processing.** `POST
+  .../documents` and `POST .../meetings` extract and propose work
+  synchronously within the request (no deployed worker yet, §55) with no
+  idempotency key — a client-side retry of the same upload request would
+  create a second `DocumentExtraction`/set of proposals. Lower risk today
+  because nothing re-delivers this call automatically (unlike the GitHub
+  webhook, which is deliveryId-keyed and already idempotent), but a real
+  gap if this ever moves to an at-least-once worker queue.
+- **`ActionMode` (SUGGEST/ASSISTED/AUTONOMOUS) is not configurable
+  per-organization.** `classifyAction` implements §22's fixed policy table
+  only.

@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { withErrorHandling } from '@/server/api-error';
 import { getServiceDeps } from '@/server/deps';
+import { enforceRateLimit } from '@/server/rate-limit';
 import { requireTenantContext } from '@/server/request-context';
 
 import { serializeWorkItem } from './serialize';
@@ -38,6 +39,7 @@ export const GET = withErrorHandling(async (request: Request, { params }: RouteP
 export const POST = withErrorHandling(async (request: Request, { params }: RouteParams) => {
   const { slug } = await params;
   const { ctx } = await requireTenantContext(slug);
+  await enforceRateLimit(ctx, 'WRITE');
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 

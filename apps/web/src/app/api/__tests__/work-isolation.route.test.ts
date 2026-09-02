@@ -49,7 +49,7 @@ vi.mock('@pulseos/auth', async (importOriginal) => {
   };
 });
 
-const { createInMemoryRepositories, createInMemoryWorkRepositories } =
+const { createInMemoryRepositories, createInMemoryWorkRepositories, InMemoryRateLimiter } =
   await import('@pulseos/database');
 const {
   createOrganizationForUser,
@@ -67,6 +67,7 @@ function buildDeps() {
     work: createInMemoryWorkRepositories(),
     clock: fixedClock(new Date('2026-01-01T00:00:00.000Z')),
     ids: sequentialIdGenerator(),
+    rateLimiter: new InMemoryRateLimiter(),
   };
 }
 
