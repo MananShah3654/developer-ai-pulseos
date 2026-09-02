@@ -34,6 +34,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     'ai.query',
     'ai.execute',
     'approval.review',
+    'agent.read',
+    'agent.manage',
   ],
 
   MANAGER: [
@@ -58,6 +60,8 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     'ai.execute',
     'approval.review',
     'audit.read',
+    'agent.read',
+    'agent.manage',
   ],
 
   DEVELOPER: [
@@ -72,6 +76,7 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     'github.read',
     'meeting.read',
     'ai.query',
+    'agent.read',
   ],
 
   QA: [
@@ -92,6 +97,7 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     // change — requires human review before merge (AGENT_PROTOCOL.md).
     'meeting.upload',
     'ai.query',
+    'agent.read',
   ],
 
   // External participant (§2.6). Deliberately cannot see the member list,

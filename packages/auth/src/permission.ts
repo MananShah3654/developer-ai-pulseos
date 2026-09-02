@@ -37,6 +37,10 @@ export const PERMISSIONS = [
 
   'approval.review',
   'audit.read',
+
+  // AI workforce definitions (§74, Milestone 13).
+  'agent.read',
+  'agent.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

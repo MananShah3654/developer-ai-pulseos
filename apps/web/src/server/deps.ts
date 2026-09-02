@@ -4,7 +4,9 @@ import type { ServiceDeps, WorkServiceDeps } from '@pulseos/application';
 import { systemClock, uuidIdGenerator } from '@pulseos/application';
 import { EnvSecretStore, type SecretStore } from '@pulseos/auth';
 import {
+  type AgentRepositories,
   type AiRepositories,
+  createFirestoreAgentRepositories,
   createFirestoreAiRepositories,
   createFirestoreDocumentRepositories,
   createFirestoreGitHubRepositories,
@@ -52,6 +54,7 @@ export type AppDeps = ServiceDeps &
     github: GitHubRepositories;
     documents: DocumentRepositories;
     meetings: MeetingRepositories;
+    agents: AgentRepositories;
     provider: AIModelProvider;
     transcription: TranscriptionProvider;
     secrets: SecretStore;
@@ -71,6 +74,7 @@ export function getServiceDeps(): AppDeps {
     github: createFirestoreGitHubRepositories(),
     documents: createFirestoreDocumentRepositories(),
     meetings: createFirestoreMeetingRepositories(),
+    agents: createFirestoreAgentRepositories(),
     clock: systemClock,
     ids: uuidIdGenerator,
     provider: getAIModelProvider(),

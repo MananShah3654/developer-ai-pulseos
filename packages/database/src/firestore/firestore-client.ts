@@ -108,3 +108,9 @@ export const MEETING_COLLECTIONS = {
 export const RATE_LIMIT_COLLECTIONS = {
   rateLimits: 'rateLimits',
 } as const;
+
+/** AI workforce definition collections (§74, Milestone 13). */
+export const AGENT_COLLECTIONS = {
+  agentDefinitions: 'agentDefinitions',
+  skillDefinitions: 'skillDefinitions',
+} as const;

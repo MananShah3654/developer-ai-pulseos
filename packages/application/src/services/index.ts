@@ -1,3 +1,4 @@
+export * from './agent-service';
 export * from './demo-seed-service';
 export * from './document-service';
 export * from './github-correlation-service';

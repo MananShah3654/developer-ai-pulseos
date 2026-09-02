@@ -2715,3 +2715,152 @@ Perform the following first:
 
 The goal is to build PulseOS incrementally as a **reliable agentic
 execution platform**, not a demo that only looks intelligent.
+
+------------------------------------------------------------------------
+
+# 74. AI Workforce: Agent & Skill Definitions
+
+Milestone 13. This section is additive — it does not change §17-25 (AI
+Architecture, the Agent Execution Contract, the Action Policy Engine,
+Approval Model, Audit Architecture, Agent Run Tracking), it governs *which
+configuration* an `AgentRun` executes under. An `AgentDefinition` is a
+governed, versioned *configuration record* — name, instructions, assigned
+skills, permissions, budget — not a new execution engine. Every
+`AgentRun` an active definition eventually produces (Milestone 14+) still
+goes through the same §18 contract, the same `classifyAction` policy
+engine, and the same `Approval`/`AuditLogEntry` machinery every other
+agent path in this system already uses. Milestone 13 itself builds no new
+execution path at all — see "Explicitly out of scope" in the milestone
+file.
+
+## Lifecycle
+
+``` text
+DRAFT ──▶ TESTING ──▶ ACTIVE ──▶ PAUSED ──▶ ACTIVE
+  │          │           │          │
+  ▼          ▼           ▼          ▼
+RETIRED   RETIRED     RETIRED    RETIRED
+```
+
+`RETIRED` is terminal — deliberately, unlike `WorkItem`'s reopenable
+`CANCELLED`. Retiring a governed employee configuration is a considered
+decommission, not a status a workflow accidentally lands on; the way back
+is a new version, not an "unretire."
+
+Only `ACTIVE` definitions may be assigned work (Milestone 14+). Only an
+actor holding `agent.manage` may change status; the transition itself,
+like every `WorkItem` transition, is enforced server-side against a fixed
+table — the UI offering a control is never what makes a transition legal.
+
+## AgentDefinition
+
+``` ts
+interface AgentDefinition {
+  id: string;
+  organizationId: string;
+  name: string;
+  /** Which seed template this started from, if any — informational only, never re-validated against the template later. */
+  roleTemplate: string | null;
+  version: number;
+  status: "DRAFT" | "TESTING" | "ACTIVE" | "PAUSED" | "RETIRED";
+  instructions: string;
+  skillIds: string[];
+  /** Must be a subset of the creating/editing actor's own effective permissions (§9) — checked at every edit and re-checked at activation, never just at creation. */
+  permissions: Permission[];
+  knowledgeScope: { projectIds: string[] };
+  /** Providers this definition needs connected org-wide before it may activate — the union of its own plus every assigned skill's. */
+  requiredConnectors: ("JIRA" | "GITHUB")[];
+  budget: { maxRequestsPerDay: number | null; maxCostUsdPerMonth: number | null };
+  /** The human who owns/supervises this employee — distinct from `createdByUserId`, which never changes. */
+  managerId: string | null;
+  modelProvider: string;
+  createdByUserId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+```
+
+## SkillDefinition
+
+A skill is a *reference* to a capability this system already knows how to
+execute safely — the fixed, typed tool/action surface from §21/§22 — not
+an arbitrary new one a definition can invent. When a skill binds to an
+`actionType`, its `approvalPolicy` is meant to track
+`classifyAction(actionType)` exactly, never looser — every seed template
+(below) is constructed to already satisfy this. `@pulseos/domain` cannot
+depend on `@pulseos/ai` (the dependency runs the other way, and `@pulseos/ai`
+already depends on `@pulseos/application`, so `@pulseos/application` cannot
+either), so Milestone 13 does not yet enforce this cross-package at
+runtime — nothing in this milestone *executes* a skill. Milestone 14, which
+actually binds a skill to a real assignment, is where that enforcement must
+live, and should refuse to plan an assignment for a skill whose
+`approvalPolicy` has drifted looser than its `actionType`'s real
+classification.
+
+``` ts
+interface SkillDefinition {
+  id: string;
+  organizationId: string;
+  name: string;
+  version: number;
+  /** The existing Action Policy Engine's action, when this skill maps to one — null for a read-only/informational skill with no policy-gated action. */
+  actionType: string | null;
+  description: string;
+  requiredConnectors: ("JIRA" | "GITHUB")[];
+  riskCategory: "READ_ONLY" | "WRITE_INTERNAL" | "WRITE_EXTERNAL";
+  approvalPolicy: "AUTO_ALLOWED" | "REQUIRES_APPROVAL" | "FORBIDDEN";
+  costEstimate: string | null;
+  /** Real scoring is Milestone 20's evaluation framework; MVP default is UNEVALUATED, displayed honestly, never implied as tested. */
+  evaluationStatus: "UNEVALUATED" | "PASSING" | "FAILING";
+  createdAt: Date;
+  updatedAt: Date;
+}
+```
+
+## Activation validation
+
+An `AgentDefinition` may move to `ACTIVE` only when every one of these
+holds; the first failure is returned, naming exactly what's missing:
+
+1. Every `skillIds` entry exists, belongs to this organization.
+2. Every permission in `permissions` is held by the activating actor
+   (`permissionsForRoles`, §9) — an actor cannot grant an employee a
+   permission they do not themselves have.
+3. Every connector in `requiredConnectors` (the definition's own, plus
+   every assigned skill's) has a connected `IntegrationAccount` for this
+   organization.
+4. `budget` fields, when set, are non-negative.
+
+This is deliberately a *configuration* validity check, not a capability
+guarantee — it proves the definition is coherent and within the actor's
+own authority, not that its instructions will produce good outcomes
+(that's Milestone 20's evaluation framework).
+
+## Seed templates
+
+Shipped as static, versioned template definitions in code (same idea as
+`.env.example`'s categories or the demo org's seed data) — never
+persisted directly, never organization-scoped until a user actually
+instantiates one via "Hire AI Employee" (Milestone 19) or the minimal
+Milestone 13 admin view: Product Owner, Delivery Manager, Developer
+Support, QA, Meeting Analyst, Jira Operations, Release Readiness. A
+template pre-fills `AgentDefinition`/`SkillDefinition` fields; it is a
+starting point, not a magic role the system special-cases at runtime.
+
+## Permissions
+
+Two new entries in §9's vocabulary, following the same pattern
+`meeting.upload` already does — reused rather than special-cased:
+
+``` text
+agent.read     — view AgentDefinition/SkillDefinition records
+agent.manage   — create, edit, activate, pause, retire; manage skills
+```
+
+Granted to `OWNER`/`MANAGER`/`PRODUCT_OWNER` (`agent.manage`) and to every
+*internal* role — `OWNER`/`MANAGER`/`PRODUCT_OWNER`/`DEVELOPER`/`QA`
+(`agent.read`) — an employee's assignments are visible context for the
+same roles that already see work. `CLIENT` gets neither: it is externally
+facing (§2.6) and already excluded from the member list and integration
+data; agent instructions, permissions, and budget are exactly the kind of
+internal execution detail that exclusion protects.

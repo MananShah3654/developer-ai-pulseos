@@ -3,8 +3,8 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete, Milestone 12 (Production
-> Hardening) in progress.** Sign up, create an org, create projects and work
+> **Current state: Milestones 0–11 complete, Milestones 12 and 13 in
+> progress.** Sign up, create an org, create projects and work
 > items, move them through a server-enforced workflow. Owner/Manager get a
 > Command Center with deterministic risk, real GitHub delivery signals,
 > commitment risk, and an AI narration layer that only explains real facts.
@@ -32,8 +32,19 @@ documents, Jira, GitHub and QA into one role-aware system.
 > (§54), and a retry/idempotency review of every webhook and event
 > consumer. Still open: full E2E automation in CI, and Cloud Run deploy
 > verification (blocked here — no GCP credentials, and deployment requires
-> explicit human authorization regardless). See
-> [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
+> explicit human authorization regardless).
+>
+> Milestones 13-20 are a second arc beyond the original 12-milestone MVP
+> plan: a governed AI workforce (agent/skill definitions, goal delegation, a
+> durable execution runtime, a sandboxed coding agent, a work-provenance
+> graph, more knowledge/communication connectors, a full workforce UI, and
+> production governance) — see the milestone table below. Milestone 13 (AI
+> Workforce Foundation) is underway: `AgentDefinition`/`SkillDefinition`
+> with a Draft → Testing → Active → Paused → Retired lifecycle, activation
+> validation (an actor can never grant an employee a permission they do not
+> hold themselves), seven seed role templates, and a minimal admin view at
+> `/org/[slug]/workforce`. No execution yet — that starts at Milestone 14.
+> See [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
 
 ## What we set out to achieve
 
@@ -128,9 +139,23 @@ risk explained from real signals.
 | [10 — Risk & Focus Intelligence](docs/milestones/milestone-10-risk-and-focus-intelligence.md) | Real signals feed risk; AI explains, never invents  | ✅ Complete    |
 | [11 — QA](docs/milestones/milestone-11-qa.md)                                                 | QA workspace, failed test → evidenced bug           | ✅ Complete    |
 | [12 — Production Hardening](docs/milestones/milestone-12-production-hardening.md)             | Observability, cost controls, security pass         | 🚧 In progress |
+| [13 — AI Workforce Foundation](docs/milestones/milestone-13-ai-workforce-foundation.md)       | Governed AgentDefinition/SkillDefinition, lifecycle | 🚧 In progress |
+| [14 — AI COO Goal Planning](docs/milestones/milestone-14-ai-coo-lanning-delegation.md)        | Goal → grounded plan → approved delegation          | ⬜ Not started |
+| [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | ⬜ Not started |
+| [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | ⬜ Not started |
+| [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | ⬜ Not started |
+| [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | ⬜ Not started |
+| [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | ⬜ Not started |
+| [20 — Evaluation & Governance](docs/milestones/milestone-20-evaluation-production-governance.md) | Observability, evals, budgets, production readiness | ⬜ Not started |
 
-The full §4 chain — evidence → decision → work → code → QA → outcome — now
-runs end to end; only production hardening remains.
+The full §4 chain — evidence → decision → work → code → QA → outcome — runs
+end to end for the human-driven MVP (Milestones 0-11). Milestones 12-20 are a
+second arc layered on top: hardening the MVP, then building a governed AI
+workforce (agent/skill definitions → goal planning and delegation → a durable
+runtime to execute on → an actual coding agent → a provenance graph tying it
+all together → more knowledge sources → the full workforce UI → production
+governance). Each milestone depends on the ones before it; they are being
+built one at a time, not all at once (architecture §73).
 
 Current state and carried-forward gaps are tracked in
 [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md).
@@ -333,9 +358,40 @@ Current state and carried-forward gaps are tracked in
   explicit human authorization regardless of environment), and the
   production Secret Manager-backed `SecretStore`.
 
+**AI Workforce Foundation (Milestone 13 — in progress)**
+
+- `AgentDefinition` — a governed, versioned *configuration record*, not a
+  new execution engine. `SkillDefinition` — a reference into the existing,
+  fixed `ActionType` vocabulary (§21/§22), not an arbitrary new capability
+  a definition can invent. Lifecycle: `DRAFT → TESTING → ACTIVE ⇄ PAUSED`,
+  with `RETIRED` terminal (deliberately, unlike `WorkItem`'s reopenable
+  `CANCELLED`) — enforced server-side against a fixed transition table,
+  the same pattern `WorkItem` already uses.
+- Activation validation, checked in order, first failure named exactly:
+  every assigned skill exists in the org, every permission is held by the
+  activating actor (an admin can never grant an employee a permission they
+  do not themselves have), every required connector (the definition's own
+  plus every assigned skill's) is connected, and budget values are sane.
+  A configuration-validity check, not a capability guarantee.
+- Seven seed role templates (Product Owner, Delivery Manager, Developer
+  Support, QA, Meeting Analyst, Jira Operations, Release Readiness),
+  shipped as static code-owned reference data — never persisted directly,
+  never organization-scoped until a user actually creates one. Every
+  suggested skill's `actionType`/`approvalPolicy` pair is constructed to
+  already match `@pulseos/ai`'s real `classifyAction` table.
+- `/org/[slug]/workforce` — a minimal admin view (list, create, inspect,
+  assign skills/permissions, move through the lifecycle) — the full
+  Hire/AI COO/assignment experience is Milestone 19.
+- Two new permissions (`agent.read`, `agent.manage`), granted to
+  `OWNER`/`MANAGER`/`PRODUCT_OWNER` (manage) and every internal role
+  (read) — `CLIENT` gets neither, same "externally facing" exclusion that
+  already keeps it off the member list.
+- Explicitly no execution: nothing in this milestone runs an `AgentRun`
+  from a definition. That starts at Milestone 14.
+
 ### Verified by tests
 
-300 passing tests (10 skip without the Firestore emulator), including three
+320 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):

@@ -8,5 +8,6 @@
  * into @pulseos/database.
  */
 
+export * from './agent-templates';
 export * from './ports';
 export * from './services';

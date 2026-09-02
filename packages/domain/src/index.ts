@@ -5,6 +5,7 @@
  * No I/O, no framework imports, no Firestore.
  */
 
+export * from './agent-definition';
 export * from './agent-run';
 export * from './approval';
 export * from './audit-log';
@@ -24,6 +25,7 @@ export * from './release';
 export * from './requirement';
 export * from './risk';
 export * from './role';
+export * from './skill-definition';
 export * from './tenant-context';
 export * from './user';
 export * from './validation';

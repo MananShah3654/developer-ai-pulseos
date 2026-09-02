@@ -2,11 +2,17 @@
 
 ## Module
 
-Milestone 12 — Production Hardening
+Milestone 12 — Production Hardening (in progress) and Milestone 13 — AI
+Workforce Foundation (in progress, first milestone of the 13-20 AI
+workforce arc)
 
 ## Goal
 
-In progress. See `docs/milestones/milestone-12-production-hardening.md`.
+Both in progress. See `docs/milestones/milestone-12-production-hardening.md`
+and `docs/milestones/milestone-13-ai-workforce-foundation.md`. Milestones
+13-20 are a second arc layered on top of the 0-12 MVP — see the milestone
+table in `README.md` for the full list and dependency order. They are being
+built one at a time (architecture §73), starting with 13.
 
 ## Already Done
 
@@ -216,15 +222,97 @@ condition):
 - The `generateStructured` token-usage gap noted above.
 - Full docs pass across the remaining `/docs/*.md` files.
 
+Milestone 13 — AI Workforce Foundation, work done this session:
+
+- Read all eight milestone-13-through-20 files (added directly by the repo
+  owner, not by this session) before starting anything — they form a
+  strict dependency chain (14 needs 13's definitions; 15's runtime is what
+  16's coding agent runs on; 19 is UI over 13/14/15; 20 governs
+  everything). Per each file's own "Rules for every milestone" and
+  architecture §73, built only Milestone 13 this pass — not all eight.
+- **Architecture design added first** (§74 AI Workforce: Agent & Skill
+  Definitions, appended — never renumbering existing §1-73, which would
+  break every `§N` cross-reference scattered through code comments), per
+  each milestone file's own instruction: "if a required design is absent,
+  update the architecture first."
+- `AgentDefinition`/`SkillDefinition` (`packages/domain/src/agent-definition.ts`,
+  `skill-definition.ts`) — governed *configuration*, no execution.
+  Lifecycle `DRAFT → TESTING → ACTIVE ⇄ PAUSED → RETIRED` (terminal),
+  enforced against a fixed transition table exactly like `WorkItem`'s.
+  `permissions`/`requiredConnectors`/`actionType` are stored as plain
+  strings at the domain layer, not `Permission`/`ActionType` — `@pulseos/domain`
+  cannot depend on `@pulseos/auth` or `@pulseos/ai` (the dependency runs
+  the other way for both), so those get validated at the application
+  layer, the same boundary where `Permission` and every other domain type
+  already meets `@pulseos/auth`.
+- Repositories: `AgentRepositories` (in-memory + Firestore, same
+  create/findById/update/listByOrganization shape as every other
+  tenant-scoped repository pair in this codebase).
+- `agent-service.ts` (`packages/application`) — `assertPermissionsWithinActor`
+  is the core security requirement from §74: an actor can never grant an
+  employee a permission they do not themselves hold, checked at every
+  create/edit and re-checked at activation. `assertCanActivate` runs all
+  four activation checks in order (skills exist → permissions within actor
+  → connectors connected → budget sane), first failure named exactly.
+  Every write is audited via the existing `AuditLogEntry` pattern.
+- Two new permissions, `agent.read`/`agent.manage` — granted to
+  `OWNER`/`MANAGER`/`PRODUCT_OWNER` (manage) and every *internal* role
+  including `DEVELOPER`/`QA` (read); `CLIENT` gets neither, consistent
+  with its existing "externally facing, no internal execution detail"
+  exclusion. An authorization-matrix change — reviewed and accepted this
+  session, same as Milestone 11's `meeting.upload` addition.
+- Seven seed role templates (`packages/application/src/agent-templates.ts`)
+  — static, code-owned reference data, never persisted directly. Every
+  suggested skill's `actionType`/`approvalPolicy` pair is constructed to
+  already match `@pulseos/ai`'s real `classifyAction` table (that
+  cross-package consistency is not yet *enforced* at runtime — noted
+  explicitly in architecture §74 as Milestone 14's job, once a skill is
+  actually bound to a real assignment).
+- `/org/[slug]/workforce` — minimal admin view per the milestone's own
+  scope note ("sufficient to create and inspect definitions; the complete
+  workforce UX belongs to Milestone 19"): list, create (blank or from a
+  template), inspect, assign skills, move through the lifecycle.
+- Tests: `agent-definition.test.ts` (12 cases — lifecycle transitions,
+  RETIRED terminality, edit-while-live refusal) and `agent-service.test.ts`
+  (8 cases — the exact scenario the milestone's exit criteria describes:
+  create → assign skill/permissions/budget → activate → pause → audit
+  history, plus the connector-gate, privilege-delegation boundary,
+  non-admin refusal, and tenant-isolation cases).
+- Full-repo `lint`/`typecheck`/`test` (320 passing, up from 300) and a
+  full production `next build` all pass — every new route
+  (`/org/[slug]/workforce`, `/api/org/[slug]/agents`,
+  `/api/org/[slug]/agents/[agentId]`,
+  `/api/org/[slug]/agents/[agentId]/status`, `/api/org/[slug]/skills`)
+  appears in the build's route manifest.
+
+Not yet done for Milestone 13 (see the milestone's own exit criteria):
+
+- Not clicked through in a signed-in browser session — same pre-existing
+  Java/emulator gap as every prior milestone (gap #2 below), not specific
+  to this one.
+- No dedicated tenant-isolation *route*-level test (the application-layer
+  `agent-service.test.ts` covers isolation directly against the services;
+  a route-level suite like `work-isolation.route.test.ts` would be the
+  next layer, not done this pass).
+- Milestone 14 (goal planning) is what actually exercises these
+  definitions — nothing here has been used end-to-end by a real
+  assignment yet, by design (Milestone 13 explicitly excludes execution).
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
   authorization; nothing in this session attempted it.
+- Execution/autonomy for `AgentDefinition` (Milestone 14+) — Milestone 13
+  is definitions only.
 
 ## Next
 
 Confirm the full §58 E2E scenario is both complete and CI-automated, then
-close out the remaining docs pass and the `generateStructured` token gap.
+close out Milestone 12's remaining docs pass and the `generateStructured`
+token gap. For Milestone 13, consider a route-level tenant-isolation
+suite before moving on. Then Milestone 14 — AI COO Goal Planning and
+Delegation, which is the first milestone that actually assigns work to
+an `AgentDefinition`.
 
 ---
 
@@ -241,7 +329,7 @@ These are real and should be closed before any deployment:
 2. **Firestore integration tests have never executed** — they require a Java
    runtime for the emulator, which is not installed. They skip loudly. Every
    Firestore repository is therefore unverified against a real Firestore —
-   including the ones added across Milestones 5-11. No milestone has ever
+   including the ones added across Milestones 5-13. No milestone has ever
    been driven by a signed-in user in a real browser session for the same
    reason.
 3. **Invitations are not emailed.** The acceptance link is returned in the API
@@ -301,8 +389,9 @@ Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a
 second OAuth/App-auth flow and a public webhook endpoint; Milestone 11 added
 `meeting.upload` to the `QA` role; Milestone 12 fixed a real CSRF hole in
-the existing Jira/GitHub OAuth flows — all required human approval before
-merge (AGENT_PROTOCOL.md, architecture §68). Milestone 11's and Milestone
-12's OAuth fix were both given this session; Milestone 12's security work
-overall is itself the security gate the milestone file describes, and
-should get a final human look before being treated as fully closed out.
+the existing Jira/GitHub OAuth flows; Milestone 13 added `agent.read`/
+`agent.manage` to the permission matrix — all required human approval
+before merge (AGENT_PROTOCOL.md, architecture §68), and all were given this
+session. Milestone 12's security work overall is itself the security gate
+the milestone file describes, and should get a final human look before
+being treated as fully closed out.
