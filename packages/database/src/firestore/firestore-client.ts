@@ -130,3 +130,9 @@ export const AGENT_JOB_COLLECTIONS = {
 export const CODING_RUN_COLLECTIONS = {
   codingRuns: 'codingRuns',
 } as const;
+
+export const WORK_GRAPH_COLLECTIONS = {
+  workRelations: 'workRelations',
+  testRuns: 'testRuns',
+  outcomes: 'outcomes',
+} as const;

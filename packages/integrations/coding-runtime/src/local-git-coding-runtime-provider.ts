@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import * as child_process from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -122,7 +122,7 @@ function spawnCaptured(
     // tracer has nothing real to trace; without this it conservatively
     // bundles the entire project into the standalone output (a real
     // deployment-size risk, not just a lint nit).
-    const child = /*turbopackIgnore: true*/ spawn(file, [...args], {
+    const child = child_process.spawn(/*turbopackIgnore: true*/ file, [...args], {
       cwd: opts.cwd,
       env: minimalEnv(),
       shell: useShell,

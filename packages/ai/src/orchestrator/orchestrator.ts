@@ -1,6 +1,6 @@
 import type { WorkServiceDeps } from '@pulseos/application';
 import { authorize } from '@pulseos/auth';
-import type { AiRepositories } from '@pulseos/database';
+import type { AiRepositories, WorkGraphRepositories } from '@pulseos/database';
 import {
   type AgentRun,
   type AgentStepName,
@@ -42,6 +42,8 @@ import { classifyIntent, draftAnswer } from './intent';
 export interface AskAiDeps extends WorkServiceDeps {
   readonly ai: AiRepositories;
   readonly provider: AIModelProvider;
+  /** Optional — when present, the model gains a `work.getGraphContext` tool (§78, Milestone 17). Omitting it (existing callers, existing tests) just means that one tool isn't registered; nothing else changes. */
+  readonly workGraph?: WorkGraphRepositories;
 }
 
 export interface AskAiInput {
@@ -130,7 +132,7 @@ export async function askAi(
     run = step(run, 'OBSERVE', `Received question: ${truncate(input.question, 200)}`, now);
     run = step(run, 'UNDERSTAND', 'Retrieving grounding facts via read-only tools.', now);
 
-    const tools = createWorkTools(deps, ctx);
+    const tools = createWorkTools(deps, ctx, deps.workGraph === undefined ? undefined : { workGraph: deps.workGraph });
 
     const projectsCall = await runTool(run, tools.projectList, {}, now);
     run = projectsCall.run;

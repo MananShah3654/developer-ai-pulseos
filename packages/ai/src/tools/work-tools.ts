@@ -3,6 +3,9 @@ import {
   getWorkItem,
   listProjects,
   listWorkItems,
+  traverseWorkGraph,
+  type GraphNeighbor,
+  type WorkGraphServiceDeps,
   type WorkServiceDeps,
 } from '@pulseos/application';
 import {
@@ -27,7 +30,11 @@ import { defineTool, type ToolDefinition } from './types';
  * before execution" (Milestone 5's security note) holds structurally: there
  * is no second authorization path to keep in sync with the first.
  */
-export function createWorkTools(deps: WorkServiceDeps, ctx: TenantContext) {
+export function createWorkTools(
+  deps: WorkServiceDeps,
+  ctx: TenantContext,
+  graphDeps?: Pick<WorkGraphServiceDeps, 'workGraph'>,
+) {
   const projectList: ToolDefinition<Record<string, never>, readonly Project[]> = defineTool({
     name: 'project.list',
     actionType: 'project.list',
@@ -108,5 +115,38 @@ export function createWorkTools(deps: WorkServiceDeps, ctx: TenantContext) {
     },
   });
 
-  return { projectList, projectGet, workList, workGet, workSearch, teamGetWorkload, riskList };
+  // Registered whenever the caller has a work graph (§78, Milestone 17) —
+  // same status as workGet/workSearch above: available to the tool
+  // framework, not yet part of askAi's own fixed OBSERVE/UNDERSTAND
+  // sequence (which stays the same four org-wide tools it always called;
+  // a per-work-item question is a different shape of question than the
+  // org-wide Q&A this orchestrator answers today).
+  const workGetGraphContext: ToolDefinition<
+    { workItemId: string },
+    readonly GraphNeighbor[]
+  > | null =
+    graphDeps === undefined
+      ? null
+      : defineTool({
+          name: 'work.getGraphContext',
+          actionType: 'work.get',
+          description:
+            "A work item's provenance-graph neighborhood — decision, requirement, assignee, PR/coding run, QA evidence, outcome — each edge carrying its own provenance and confidence (§78).",
+          run: async ({ workItemId }) =>
+            traverseWorkGraph({ workGraph: graphDeps.workGraph, clock: deps.clock }, ctx, {
+              nodeType: 'WORK_ITEM',
+              nodeId: workItemId,
+            }),
+        });
+
+  return {
+    projectList,
+    projectGet,
+    workList,
+    workGet,
+    workSearch,
+    teamGetWorkload,
+    riskList,
+    workGetGraphContext,
+  };
 }

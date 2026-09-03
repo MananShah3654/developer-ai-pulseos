@@ -6,20 +6,22 @@ Milestone 12 — Production Hardening (in progress), Milestone 13 — AI
 Workforce Foundation (in progress), Milestone 14 — AI COO Goal Planning
 and Delegation (in progress), Milestone 15 — Durable Agent Runtime (in
 progress), Milestone 16 — Coding Agent Execution and Pull Request
-Delivery (in progress) — the 13-20 AI workforce arc is being worked
-through continuously, one milestone at a time, per explicit user
-instruction not to pause between them.
+Delivery (in progress), Milestone 17 — Unified Work Graph (in progress)
+— the 13-20 AI workforce arc is being worked through continuously, one
+milestone at a time, per explicit user instruction not to pause between
+them.
 
 ## Goal
 
-All five in progress. See `docs/milestones/milestone-12-production-hardening.md`,
+All six in progress. See `docs/milestones/milestone-12-production-hardening.md`,
 `milestone-13-ai-workforce-foundation.md`,
 `milestone-14-ai-coo-lanning-delegation.md`,
-`milestone-15-durable-agent-runtime.md`, and
-`milestone-16-coding-agent-execution.md`. Milestones 13-20 are a second
+`milestone-15-durable-agent-runtime.md`,
+`milestone-16-coding-agent-execution.md`, and
+`milestone-17-unified-work-graph.md`. Milestones 13-20 are a second
 arc layered on top of the 0-12 MVP — see the milestone table in
 `README.md` for the full list and dependency order. Built one at a time
-(architecture §73); 17-20 remain.
+(architecture §73); 18-20 remain.
 
 ## Already Done
 
@@ -585,6 +587,96 @@ Not yet done for Milestone 16:
 - No dedicated route-level tenant-isolation suite for the two new
   routes (same gap noted for Milestones 13/14/15).
 
+Milestone 17 — Unified Work Graph, work done this session:
+
+- Architecture design added first (§78, appended after §77). Documents
+  which "first-class entities" the milestone's own list already exist
+  under a different name (`Goal` for "BusinessGoal," `Commitment` for
+  "Decision" — reused as graph nodes directly, not duplicated), which
+  two are genuinely new (`TestRun`, `Outcome`), which three vocabulary
+  entries have no real backfill source yet (`BLOCKS`, `DEPLOYED_AS`,
+  `CAUSED` — declared, not implemented, since nothing in this codebase
+  produces blocking/deployment/incident data today), the fixed edge
+  directions (documented once, not left ambiguous), and why traversal's
+  authorization is structural rather than a new per-record ACL layer.
+- `WorkRelation` (`packages/domain/src/work-relation.ts`) — one generic,
+  typed edge: source/relation/target, provenance (`HUMAN_CONFIRMED`/
+  `SYSTEM_DERIVED`/`AI_INFERRED`), confidence (0-1), a validity window
+  instead of a delete on invalidation (history stays queryable — same
+  "append, don't destroy" reasoning `TaskPlan.supersede` and
+  `AgentJob.checkpoints` already use). `TestRun`/`Outcome`
+  (`test-run.ts`/`outcome.ts`) — the two genuinely new node types.
+  Repositories (`work-graph-ports.ts`, in-memory + Firestore) bundle all
+  three, same shape as `GoalRepositories`.
+- `work-graph-service.ts` (`packages/application`):
+  `recordWorkRelation` (dedup-or-create, not permission-gated itself —
+  a side effect of an already-authorized write, same reasoning
+  `enqueueAgentJobForContext` documents), `invalidateWorkRelationForContext`
+  and `backfillWorkRelationsForOrganization` (both `project.manage`-gated),
+  `traverseWorkGraph` (`work.read`-gated, structural tenant isolation —
+  every repository call is `ctx`-scoped, so a cross-org relation is never
+  fetched), `recordTestRunForContext`/`recordOutcomeForContext` (both
+  `work.change_status`-gated).
+- `changeWorkItemStatus` itself was deliberately **not** touched — it's
+  depended on by 13 files across three packages and two workers, and a
+  new required dependency there would have forced all of them to change.
+  Instead, the one route that can trigger a real QA verdict
+  (`PATCH /api/org/[slug]/work-items/[workItemId]`) detects a
+  `TESTING → DONE`/`FAILED` transition specifically and calls
+  `recordTestRunForContext` instead of the generic status-change path;
+  every other transition through that same route is untouched.
+- Backfill derives every edge from already-persisted state: work-item
+  assignment, Jira/GitHub-PR external links, meeting commitments (via
+  `Commitment.linkedWorkItemIds`), coding runs, test runs, outcomes —
+  and the QA workspace's own "most recently updated project requirement"
+  heuristic (`qa-workspace.tsx`), reused rather than reinvented, marked
+  with reduced confidence (0.5, not 1.0) since it's a project-level
+  heuristic and not a real per-item foreign key. Idempotent — a re-run
+  creates nothing new (verified by test).
+- The AI orchestrator's tool set gained `work.getGraphContext` — a work
+  item's graph neighborhood, available to the model the same way
+  `work.get`/`work.search` already are (defined but not yet part of
+  `askAi`'s own fixed OBSERVE/UNDERSTAND sequence, which stays org-wide,
+  not per-item). Added as an *optional* field on `AskAiDeps` specifically
+  so no existing caller or test needed to change.
+- New routes: `POST /api/org/[slug]/work-graph/backfill`,
+  `GET /api/org/[slug]/work-items/[workItemId]/graph` (depth/direction
+  query params), `POST /api/org/[slug]/work-items/[workItemId]/outcomes`.
+  No dedicated UI — same "ahead of Milestone 19" deferral §76/§77 already
+  apply to their own state.
+- Tests: `work-relation.test.ts` (7), `test-run.test.ts` (2),
+  `outcome.test.ts` (4) — domain lifecycle/validation/dedup-key tests.
+  `work-graph-service.test.ts` (7) — the exit-criteria scenario (one
+  seeded task traversed meeting-decision → requirement → work-item →
+  assignee → PR/coding-run → QA-test → outcome, every edge asserted for
+  provenance/confidence), backfill idempotency, relation dedup,
+  invalidation (queryable directly, excluded from a fresh traversal),
+  tenant isolation, and permission-boundary refusals. 20 new tests (409
+  total, up from 389).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
+Not yet done for Milestone 17:
+
+- Not clicked through in a signed-in browser session (same pre-existing
+  Java/emulator gap, gap #2 below).
+- `Message` (communication/chat) and `Build`/`Deployment`/`Incident` as
+  persisted entities — no real data source exists for any of them yet
+  (Milestone 18 hasn't shipped a comms connector; no CI/deployment/
+  incident integration exists anywhere in this codebase). The relation
+  vocabulary reserves the slots; nothing backfills them today.
+- No eager incremental relation-writing at the *existing* write paths
+  that already produce backfillable relationships (goal→work-item
+  assignment, Jira/GitHub correlation, meeting commitments) — only the
+  two new writes this milestone adds (`TestRun`/`Outcome`) create
+  relations incrementally. Backfill covers the same ground and is safely
+  re-runnable; a real, scoped follow-up, not a silent gap (§78 explains
+  the `WorkServiceDeps` blast-radius reasoning in full).
+- No dedicated route-level tenant-isolation suite for the three new
+  routes (same gap noted for Milestones 13/14/15/16) — though
+  `traverseWorkGraph`'s own tenant-isolation test covers the service
+  layer directly.
+- No graph-backed UI page.
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
@@ -593,17 +685,20 @@ Not yet done for Milestone 16:
   mergePullRequest`/`production.deploy` stay `FORBIDDEN` in the Action
   Policy Engine, unchanged since Milestone 5; nothing in this session
   attempted to add a path around that.
+- `changeWorkItemStatus` (Milestone 17) — deliberately left unmodified;
+  the new QA-verdict logic lives in the route handler instead. Do not
+  "clean this up" by moving it into the shared service without checking
+  all 13 dependent files first.
 
 ## Next
 
-Milestone 17 — Unified Work Graph: the decision → work → code → QA →
-outcome provenance graph, tying together every entity Milestones 1-16
-already produce (evidence, `WorkItem`, `CodingRun`/PR, QA result) into one
-traceable chain — likely no new external infrastructure dependency,
-unlike 15/16. Being worked immediately, per explicit instruction not to
-pause between milestones. Separately, still open: Milestone 12's full
-§58 E2E/CI-automation confirmation and `generateStructured` token gap; a
-route-level tenant-isolation suite for Milestones 13/14/15/16.
+Milestone 18 — Knowledge & Communication Connectors
+(Confluence/Slack/Teams/Loom/Outlook/Gmail): the first real source for
+the `Message` node §78 already reserved a slot for. Being worked
+immediately, per explicit instruction not to pause between milestones.
+Separately, still open: Milestone 12's full §58 E2E/CI-automation
+confirmation and `generateStructured` token gap; a route-level
+tenant-isolation suite for Milestones 13/14/15/16/17.
 
 ---
 
@@ -702,6 +797,23 @@ These are real and should be closed before any deployment:
     category as every real GitHub adapter call since Milestone 7 — no
     GitHub App is configured here, so `MockGitHubService` and the local
     git remote stand-in are what actually run.
+16. **`WorkRelation`s are only written incrementally at two new write
+    paths** (`TestRun`/`Outcome`); everything else the graph knows about
+    comes from backfill, called on demand rather than eagerly at every
+    existing write (Milestone 17, §78's own "Explicitly not done" —
+    `WorkServiceDeps`'s 13-file blast radius is the reason, spelled out
+    in full there). A stale answer is possible between a real write and
+    the next backfill call — real, bounded, not silent.
+17. **No `Message`, `Build`, `Deployment`, or `Incident` node exists**
+    (Milestone 17) — no communication connector, CI integration,
+    deployment tracker, or incident-management tool exists anywhere in
+    this codebase to source them from. The relation vocabulary reserves
+    `BLOCKS`/`DEPLOYED_AS`/`CAUSED` for when one does; Milestone 18 is
+    the first candidate (a real `Message` source).
+18. **Traversal has no pagination or cycle-detection beyond
+    already-visited-node tracking** (Milestone 17) — fine at this scale
+    (a handful of edges per node, `maxDepth` capped at 5), untested
+    against a large organization's full graph.
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a

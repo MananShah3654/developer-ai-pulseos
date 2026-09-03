@@ -3,6 +3,7 @@ import {
   changePriority,
   changeWorkItemStatus,
   getWorkItem,
+  recordTestRunForContext,
 } from '@pulseos/application';
 import { isPriority, isWorkItemStatus } from '@pulseos/domain';
 import { validationError } from '@pulseos/shared';
@@ -69,6 +70,20 @@ export const PATCH = withErrorHandling(async (request: Request, { params }: Rout
         code: 'work_item.status_invalid',
         userMessage: 'Choose a valid status.',
       });
+    }
+
+    // Leaving TESTING for DONE/FAILED is a real QA verdict, not just a
+    // status change — recordTestRunForContext (§78, Milestone 17) does
+    // both in one call, so this route branch is the one place that
+    // decision is made, rather than threading a new dependency through
+    // changeWorkItemStatus (used by every other status change here).
+    const current = await getWorkItem(deps, ctx, workItemId);
+    if (current.status === 'TESTING' && (status === 'DONE' || status === 'FAILED')) {
+      const { workItem: updated } = await recordTestRunForContext(deps, ctx, {
+        workItemId,
+        result: status === 'DONE' ? 'PASSED' : 'FAILED',
+      });
+      return NextResponse.json(serializeWorkItem(updated));
     }
 
     // The transition table is enforced in the service; an invalid move

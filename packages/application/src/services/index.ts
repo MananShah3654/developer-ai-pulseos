@@ -13,4 +13,5 @@ export * from './meeting-service';
 export * from './membership-service';
 export * from './organization-service';
 export * from './usage-service';
+export * from './work-graph-service';
 export * from './work-service';

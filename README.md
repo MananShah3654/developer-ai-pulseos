@@ -3,7 +3,7 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete, Milestones 12-16 in
+> **Current state: Milestones 0–11 complete, Milestones 12-17 in
 > progress.** Sign up, create an org, create projects and work
 > items, move them through a server-enforced workflow. Owner/Manager get a
 > Command Center with deterministic risk, real GitHub delivery signals,
@@ -67,7 +67,14 @@ documents, Jira, GitHub and QA into one role-aware system.
 > production deployment would add), pushes a real branch, and — only
 > after a human approves — opens the pull request. Merging and deployment
 > stay outside the Action Policy Engine's allowed set, unchanged since
-> Milestone 5. See [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the
+> Milestone 5. Milestone 17 (Unified Work Graph) connects everything the
+> platform already produces into one traversable provenance graph: from a
+> work item, walk backward to the meeting decision and requirement that
+> created it, and forward to who (or which AI employee) it's assigned to,
+> the PR/coding run implementing it, the QA verdict verifying it, and the
+> business outcome it delivered — every edge carrying its own source and
+> confidence, never presented as a confirmed fact when it's really a
+> heuristic. See [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the
 > complete list.
 
 ## What we set out to achieve
@@ -167,7 +174,7 @@ risk explained from real signals.
 | [14 — AI COO Goal Planning](docs/milestones/milestone-14-ai-coo-lanning-delegation.md)        | Goal → grounded plan → approved delegation          | 🚧 In progress |
 | [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | 🚧 In progress |
 | [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | 🚧 In progress |
-| [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | ⬜ Not started |
+| [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | 🚧 In progress |
 | [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | ⬜ Not started |
 | [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | ⬜ Not started |
 | [20 — Evaluation & Governance](docs/milestones/milestone-20-evaluation-production-governance.md) | Observability, evals, budgets, production readiness | ⬜ Not started |
@@ -563,9 +570,54 @@ Current state and carried-forward gaps are tracked in
   boundary, prohibited command, disallowed npm subcommand, timeout,
   duplicate PR creation, secret redaction) — 31 new tests.
 
+**Unified Work Graph (Milestone 17 — in progress)**
+
+- `WorkRelation` — one generic, typed edge (source/relation/target,
+  provenance, confidence, a validity window instead of a delete) that
+  connects everything the platform already produces, rather than
+  replacing any of it: `Goal` (Milestone 14) already is a "BusinessGoal,"
+  `Commitment` (Milestone 9) already is a "Decision" — the graph treats
+  both as nodes directly instead of duplicating them under a new name.
+  Two genuinely new node types fill the real gaps: `TestRun` (a real QA
+  verdict, recorded the moment a work item actually leaves `TESTING` for
+  `DONE`/`FAILED`) and `Outcome` (did the delivered work achieve its
+  intended business result — attached to a work item, optionally a
+  release).
+- A fixed, documented relation vocabulary — `DECIDED`, `REQUIRES`,
+  `CREATED`, `ASSIGNED_TO`, `IMPLEMENTED_BY`, `VERIFIED_BY`,
+  `DELIVERED_BY` all have a real backfill source today; `BLOCKS`,
+  `DEPLOYED_AS`, `CAUSED` are declared for when real blocking/deployment/
+  incident data exists (none does anywhere in this codebase yet) rather
+  than invented against nothing.
+- `backfillWorkRelationsForOrganization` derives every edge from
+  already-persisted state — work-item assignment, Jira/PR external
+  links, meeting commitments, coding runs, test runs, outcomes, and the
+  QA workspace's own "most recently updated project requirement"
+  heuristic (reused, not reinvented — honestly marked with reduced
+  confidence, since it's a project-level heuristic, not a real per-item
+  link). Deduplicated and idempotent — a re-run creates nothing new.
+- `traverseWorkGraph` walks outgoing/incoming edges from a starting node
+  — the same traversal answers "why," "what changed," "who owns this,"
+  "what is blocked," and "what evidence proves completion" depending on
+  which edges the caller looks at, without four separate query
+  functions. Authorization is structural: every repository call is
+  scoped by the caller's `TenantContext`, so a relation belonging to
+  another organization is never fetched in the first place.
+- The AI orchestrator's tool set gained `work.getGraphContext` — a work
+  item's graph neighborhood with provenance/confidence, available to the
+  model the same way `work.get`/`work.search` already are, without
+  touching `askAi`'s existing fixed OBSERVE/UNDERSTAND sequence or any
+  test that constructs its deps without a work graph.
+- Tested against the exit criteria directly: one seeded task traversed
+  end to end (meeting decision → requirement → work item → assignee →
+  GitHub PR/coding run → QA test → outcome, every edge asserted for its
+  own provenance and confidence), plus backfill idempotency, relation
+  dedup, invalidation (kept queryable, excluded from a fresh traversal),
+  tenant isolation, and permission-boundary refusals — 20 new tests.
+
 ### Verified by tests
 
-389 passing tests (10 skip without the Firestore emulator), including three
+409 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):

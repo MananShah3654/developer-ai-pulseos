@@ -3361,3 +3361,168 @@ method policy would refuse to let anything call.
   already applies to job state; `GET /api/org/[slug]/coding-runs/[id]`
   and `GET .../work-items/[id]/coding-assignments` exist and are fully
   functional, just not surfaced in a page yet.
+
+# 78. Unified Work Graph
+
+Milestone 17. The milestone's own "Explicitly out of scope" list rules
+out two tempting overreaches: replacing every existing aggregate with
+generic graph nodes, and introducing a graph database without a
+demonstrated need. Read together with "Add first-class entities where
+absent," the honest reading is narrower than the literal entity list:
+most of the nodes this graph traverses already exist as real, tested
+domain entities (`WorkItem`, `Requirement`, `Commitment`, `Goal`,
+`JiraIssueSnapshot`, `PullRequestSnapshot`, `CodingRun`, `Release`,
+`AgentDefinition`) — this milestone adds the *edges* connecting them, plus
+the two genuinely new node types nothing existing already covers.
+
+## Reused as graph nodes, not duplicated
+
+- **"BusinessGoal"** → `Goal` (§75, Milestone 14) already is this: an
+  owner-set desired outcome with verification criteria. A second,
+  parallel `BusinessGoal` entity would just be `Goal` with a different
+  name.
+- **"Decision"** → `Commitment` (§32, Milestone 9) already is this: who
+  committed to what, sourced from a specific meeting timestamp. The graph
+  treats every `Commitment` as a decision node directly.
+
+## Genuinely new entities
+
+`TestRun` — a real QA verdict (`PASSED`/`FAILED`), recorded the moment a
+`WorkItem` actually leaves `TESTING` for `DONE` or `FAILED` (§11's own
+transition table) — previously that moment produced a status change and
+nothing else; now it also produces a small, queryable piece of evidence.
+
+`Outcome` — did the delivered work achieve its intended business result
+(`POSITIVE`/`NEGATIVE`/`NEUTRAL`/`UNKNOWN`)? Attached to a `WorkItem`
+(required) and optionally a `Release` — `Release` (§2) was scaffolded in
+Milestone 2 but never grew a real assignment mechanism (no
+`WorkItem.releaseId`, no release-management workflow), and building one
+is a different feature than a provenance graph. `Outcome.releaseId`
+stays nullable so the graph's own exit-condition traversal
+("...→ release/outcome") doesn't require solving release management
+first.
+
+## `WorkRelation` — the graph itself
+
+```ts
+type NodeType =
+  | "GOAL" | "COMMITMENT" | "REQUIREMENT" | "WORK_ITEM"
+  | "JIRA_ISSUE" | "CODING_RUN" | "PULL_REQUEST" | "TEST_RUN"
+  | "RELEASE" | "OUTCOME" | "AGENT_DEFINITION" | "USER";
+
+type RelationType =
+  | "DECIDED" | "REQUIRES" | "CREATED" | "BLOCKS" | "ASSIGNED_TO"
+  | "IMPLEMENTED_BY" | "VERIFIED_BY" | "DEPLOYED_AS" | "CAUSED" | "DELIVERED_BY";
+
+type Provenance = "HUMAN_CONFIRMED" | "SYSTEM_DERIVED" | "AI_INFERRED";
+
+interface WorkRelation {
+  id: string;
+  organizationId: string;
+  projectId: string | null;
+  sourceType: NodeType; sourceId: string;
+  relationType: RelationType;
+  targetType: NodeType; targetId: string;
+  provenance: Provenance;
+  confidence: number; // 0..1 — 1.0 for a structural fact (an existing foreign key/link), lower for anything inferred
+  validFrom: Date;
+  validTo: Date | null; // null = currently valid; set, never deleted, on invalidation — the edge's history stays queryable
+  createdByUserId: string | null;
+  createdByAgentRunId: string | null;
+  createdAt: Date; updatedAt: Date;
+}
+```
+
+Fixed edge directions and meanings, chosen once and documented rather
+than left ambiguous: `COMMITMENT --DECIDED--> WORK_ITEM` (a decision led
+to this task, via `Commitment.linkedWorkItemIds`); `REQUIREMENT
+--REQUIRES--> WORK_ITEM` (this requirement is fulfilled by this work);
+`MEETING|DOCUMENT --CREATED--> WORK_ITEM` (matches `WorkItem.source` and
+its `externalLinks`); `WORK_ITEM --ASSIGNED_TO--> USER|AGENT_DEFINITION`;
+`WORK_ITEM --IMPLEMENTED_BY--> JIRA_ISSUE|PULL_REQUEST|CODING_RUN`;
+`WORK_ITEM --VERIFIED_BY--> TEST_RUN`; `WORK_ITEM --DELIVERED_BY-->
+OUTCOME`. `BLOCKS`, `DEPLOYED_AS`, and `CAUSED` are declared in the
+vocabulary (so a future milestone with real blocking/deployment/incident
+data doesn't need a schema change) but have no backfill source today —
+see "Explicitly not done."
+
+**Deduplication**: `recordWorkRelation` looks up an existing *valid*
+(`validTo: null`) edge with the same `{sourceType, sourceId,
+relationType, targetType, targetId}` before creating — a repeated
+backfill or a repeated incremental write is a no-op, not a growing pile
+of identical edges. **Invalidation** sets `validTo`, never deletes — an
+edge derived from a projection that later changed (a PR that got closed
+without merging, say) becomes historically visible but no longer
+"current," the same reasoning `TaskPlan.supersede` (§75) and
+`AgentJob.checkpoints` (§76) already apply: append, don't destroy.
+
+## Backfill and incremental creation
+
+`backfillWorkRelationsForOrganization` derives every edge above from
+already-persisted state — since every node type it reads already exists
+and is already tenant-isolated, this is a read-heavy reconciliation pass,
+not a new data-collection effort. Confidence is always `1.0` here: every
+edge comes from an existing foreign key or link field, not a guess.
+Idempotent by the dedup rule above — safe to re-run.
+
+Incremental creation is wired at the one *new* write this milestone adds
+(`TestRun`/`Outcome`, created via `recordTestRunForContext`/
+`recordOutcomeForContext`, each immediately followed by its
+`WorkRelation`) — proving the incremental path is real, not just backfill.
+The existing write paths that already produce backfillable relationships
+(goal→work-item assignment, Jira/GitHub correlation, meeting commitments)
+are **not** additionally instrumented to write relations eagerly at
+write time in this pass — `WorkServiceDeps` is depended on by 13 other
+files across three packages and two workers, and adding a required new
+dependency to it would force every one of them to change for a milestone
+whose own exit condition backfill alone already satisfies. A real,
+scoped follow-up, not a silent gap: re-running backfill after any of
+those writes produces the same relations incremental writes would have.
+
+## Traversal and authorization
+
+`traverseWorkGraph(ctx, { nodeType, nodeId, direction, maxDepth })` walks
+outgoing/incoming/both-direction edges from a starting node, returning
+each reachable node's type/id alongside the edge that reached it
+(relation type, provenance, confidence) — the same shape answers "why"
+(walk `DECIDED`/`REQUIRES` backward), "what changed" (filter by
+`updatedAt`), "who owns this" (`ASSIGNED_TO`), "what is blocked"
+(`BLOCKS`, once real data exists), and "what evidence proves completion"
+(`VERIFIED_BY`/`DELIVERED_BY`) without four separate query functions.
+
+Authorization during traversal is structural, not a new per-node ACL
+layer: every repository call inside the traversal is scoped by the
+caller's own `TenantContext`, the same mechanism every repository in this
+codebase already enforces (§7) — a relation or node belonging to another
+organization is never fetched in the first place, so "leaking" it isn't
+a case that needs separate handling. PulseOS's authorization model is
+per-organization, not per-record; building record-level ACLs the rest of
+the system doesn't have would be a new capability, not a graph feature.
+
+## Explicitly not done
+
+- `Message` (communication/chat) — no communication connector exists yet
+  (Slack/Teams/Loom/Outlook/Gmail are Milestone 18's own scope); there is
+  no real data to back a `Message` node today. Same reasoning as every
+  other "don't invent an integration nothing requests" decision in this
+  codebase (`MockTranscriptionProvider`, the coding-runtime vendor
+  decision, §77).
+- `Build`/`Deployment`/`Incident` as persisted entities — no CI, deployment,
+  or incident-management data source exists anywhere in this codebase
+  (the GitHub webhook only processes `pull_request`/`push`, never
+  `workflow_run`/`deployment`/`check_run`; no incident tool was ever
+  named). The relation vocabulary reserves `DEPLOYED_AS`/`CAUSED` for
+  when a real source exists; inventing entities with nothing real to
+  populate them would violate "internal entities are the source of truth."
+- Eager incremental relation-writing at every existing write path (see
+  above) — backfill covers the same ground, safely re-runnable.
+- A graph-backed UI page — the traversal service and its API route exist
+  and are fully functional; Milestone 19 is where a dedicated visual
+  surface belongs, same "ahead of schedule" reasoning §76/§77 already
+  apply to their own state.
+- AI Search's context retrieval gains one new, bounded capability
+  (a target `WorkItem`'s immediate graph neighborhood, with provenance/
+  confidence, appended to context) rather than a full graph-native
+  retrieval rewrite — proportionate to what a single work item's grounded
+  answer needs, not a general-purpose graph query language exposed to the
+  model.
