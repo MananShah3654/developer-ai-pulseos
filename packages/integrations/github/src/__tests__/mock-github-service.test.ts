@@ -24,7 +24,7 @@ describe('MockGitHubService.createPullRequest', () => {
     expect(pr.state).toBe('open');
     expect(pr.headRef).toBe('pulseos/agent/run_1');
 
-    const listed = await github.listPullRequests('repo_demo');
+    const listed = await github.listPullRequests();
     expect(listed).toHaveLength(1);
   });
 

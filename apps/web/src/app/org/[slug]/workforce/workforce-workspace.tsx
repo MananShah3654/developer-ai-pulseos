@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 type AgentStatus = 'DRAFT' | 'TESTING' | 'ACTIVE' | 'PAUSED' | 'RETIRED';
 type RiskCategory = 'READ_ONLY' | 'WRITE_INTERNAL' | 'WRITE_EXTERNAL';
 type ApprovalPolicy = 'AUTO_ALLOWED' | 'REQUIRES_APPROVAL' | 'FORBIDDEN';
-type Connector = 'JIRA' | 'GITHUB';
+type Connector = 'JIRA' | 'GITHUB' | 'CONFLUENCE' | 'SLACK' | 'TEAMS' | 'LOOM' | 'OUTLOOK' | 'GMAIL';
 
 export interface WorkforceSkillTemplate {
   name: string;

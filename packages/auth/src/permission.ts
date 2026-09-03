@@ -45,6 +45,10 @@ export const PERMISSIONS = [
   // Goal planning and delegation (§75, Milestone 14).
   'goal.read',
   'goal.manage',
+
+  // Knowledge and communication connectors (§79, Milestone 18).
+  'knowledge.read',
+  'knowledge.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

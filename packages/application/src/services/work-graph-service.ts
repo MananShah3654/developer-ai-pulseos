@@ -57,7 +57,7 @@ export interface RecordWorkRelationInput {
  * existing valid one rather than creating a second.
  */
 export async function recordWorkRelation(
-  deps: WorkGraphServiceDeps,
+  deps: Pick<WorkGraphServiceDeps, 'workGraph' | 'clock' | 'ids'>,
   ctx: TenantContext,
   input: RecordWorkRelationInput,
 ): Promise<WorkRelation> {

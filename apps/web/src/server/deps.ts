@@ -24,8 +24,10 @@ import {
   type GoalRepositories,
   getRateLimiter,
   type IntegrationRepositories,
+  type KnowledgeRepositories,
   type MeetingRepositories,
   type RateLimiter,
+  createFirestoreKnowledgeRepositories,
   createFirestoreWorkGraphRepositories,
   type WorkGraphRepositories,
 } from '@pulseos/database';
@@ -69,6 +71,7 @@ export type AppDeps = ServiceDeps &
     codingRuns: CodingRunRepository;
     codingRuntime: CodingRuntimeProvider;
     workGraph: WorkGraphRepositories;
+    knowledge: KnowledgeRepositories;
     provider: AIModelProvider;
     transcription: TranscriptionProvider;
     secrets: SecretStore;
@@ -95,6 +98,7 @@ export function getServiceDeps(): AppDeps {
     codingRuns: createFirestoreCodingRunRepositories().codingRuns,
     codingRuntime: new LocalGitCodingRuntimeProvider(),
     workGraph: createFirestoreWorkGraphRepositories(),
+    knowledge: createFirestoreKnowledgeRepositories(),
     clock: systemClock,
     ids: uuidIdGenerator,
     provider: getAIModelProvider(),

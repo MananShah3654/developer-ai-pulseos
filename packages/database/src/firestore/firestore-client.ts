@@ -136,3 +136,9 @@ export const WORK_GRAPH_COLLECTIONS = {
   testRuns: 'testRuns',
   outcomes: 'outcomes',
 } as const;
+
+/** Knowledge/communication connector collections (§79, Milestone 18). */
+export const KNOWLEDGE_COLLECTIONS = {
+  knowledgeItems: 'knowledgeItems',
+  connectorSyncStates: 'connectorSyncStates',
+} as const;

@@ -9,6 +9,7 @@ export * from './github-integration-service';
 export * from './identity-service';
 export * from './integration-service';
 export * from './invitation-service';
+export * from './knowledge-service';
 export * from './meeting-service';
 export * from './membership-service';
 export * from './organization-service';

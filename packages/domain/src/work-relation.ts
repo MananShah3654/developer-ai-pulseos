@@ -22,6 +22,7 @@ export const WORK_RELATION_NODE_TYPES = [
   'OUTCOME',
   'AGENT_DEFINITION',
   'USER',
+  'KNOWLEDGE_ITEM',
 ] as const;
 export type WorkRelationNodeType = (typeof WORK_RELATION_NODE_TYPES)[number];
 
@@ -49,6 +50,8 @@ export const WORK_RELATION_TYPES = [
   'DEPLOYED_AS',
   'CAUSED',
   'DELIVERED_BY',
+  /** KNOWLEDGE_ITEM-MENTIONS->WORK_ITEM (§79, Milestone 18) — a Confluence page or Slack message references a work item via a deterministic Jira-key match. */
+  'MENTIONS',
 ] as const;
 export type WorkRelationType = (typeof WORK_RELATION_TYPES)[number];
 

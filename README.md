@@ -3,7 +3,7 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete, Milestones 12-17 in
+> **Current state: Milestones 0–11 complete, Milestones 12-18 in
 > progress.** Sign up, create an org, create projects and work
 > items, move them through a server-enforced workflow. Owner/Manager get a
 > Command Center with deterministic risk, real GitHub delivery signals,
@@ -74,8 +74,15 @@ documents, Jira, GitHub and QA into one role-aware system.
 > the PR/coding run implementing it, the QA verdict verifying it, and the
 > business outcome it delivered — every edge carrying its own source and
 > confidence, never presented as a confirmed fact when it's really a
-> heuristic. See [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the
-> complete list.
+> heuristic. Milestone 18 (Knowledge & Communication Connectors) feeds the
+> graph its first external, non-code evidence: Confluence (the first
+> knowledge connector) and Slack (the first communication connector) —
+> both read-only, both scoped to one connected space/channel at a time,
+> never a whole tenant. A Confluence page or Slack message mentioning a
+> linked Jira issue key becomes a real `MENTIONS` edge back to the work
+> item it references. Teams/Loom/Outlook/Gmail share the same
+> abstraction, not built yet. See
+> [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
 
 ## What we set out to achieve
 
@@ -175,7 +182,7 @@ risk explained from real signals.
 | [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | 🚧 In progress |
 | [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | 🚧 In progress |
 | [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | 🚧 In progress |
-| [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | ⬜ Not started |
+| [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | 🚧 In progress |
 | [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | ⬜ Not started |
 | [20 — Evaluation & Governance](docs/milestones/milestone-20-evaluation-production-governance.md) | Observability, evals, budgets, production readiness | ⬜ Not started |
 
@@ -615,9 +622,58 @@ Current state and carried-forward gaps are tracked in
   dedup, invalidation (kept queryable, excluded from a fresh traversal),
   tenant isolation, and permission-boundary refusals — 20 new tests.
 
+**Knowledge & Communication Connectors (Milestone 18 — in progress)**
+
+- The exit condition asks for "at least one" knowledge connector and
+  "at least one" communication connector, not all six named in the
+  milestone's own scope list — Jira and GitHub each took a full milestone
+  to build for real, so six in one pass was never a vertical slice. This
+  builds the first of each, Confluence and Slack, behind one generalized
+  contract; Teams/Loom/Outlook/Gmail are a repeat of an established
+  pattern for later, not a redesign (`IntegrationProvider` already
+  declares all six).
+- `KnowledgeItem` — one normalized shape for external content regardless
+  of source (a `type` discriminant, not a `ConfluencePage` entity and a
+  `Message` entity duplicating the same fields), scoped to exactly one
+  connected space/channel bound to one PulseOS project — "do not ingest
+  an entire tenant" is structural, not a filter applied after the fact.
+  `ConnectorSyncState` tracks cursor and health (`NEVER_SYNCED → HEALTHY
+  ⇄ ERROR`) per scope, reused by both connectors.
+- Correlation is deterministic only, this pass: a Jira issue key
+  mentioned in a page's or message's title/excerpt, matched against an
+  existing `WorkItem`'s linked issue, becomes a real `WorkRelation`
+  (`KNOWLEDGE_ITEM --MENTIONS--> WORK_ITEM`, §78's vocabulary gains one
+  entry) — `SYSTEM_DERIVED`, confidence `1.0`. AI-assisted/fuzzy
+  correlation is explicitly not attempted.
+- `ConfluenceCloudService`/`SlackApiService` are real REST adapters,
+  unverified live (no Confluence site or Slack app configured here);
+  `MockConfluenceService`/`MockSlackService` are what actually run —
+  same `.env.example` pattern as every connector since Milestone 6.
+  `verifySlackWebhookSignature` (the `v0:timestamp:body` HMAC-SHA256
+  scheme, with real 5-minute replay-window rejection) is real, pure
+  crypto, fully tested, same category as `verifyGitHubWebhookSignature`.
+- Source ACLs are an honest, documented limitation, not a fake
+  guarantee: preserving them would need either a per-external-user
+  identity mapping (no PulseOS user is linked to a Confluence/Slack
+  account anywhere in this codebase) or a per-project read gate (nothing
+  here — `WorkItem` included — is gated by project membership; every
+  read is organization-level, same as everywhere else in this app).
+  `KnowledgeItem` reads are `knowledge.read`-gated the same way, and the
+  architecture doc says so plainly rather than claiming a narrower
+  guarantee this codebase can't yet back up.
+- Tested against the exit criteria directly: connect → sync → normalize
+  → correlate → evidence-backed graph traversal, plus the required
+  duplicate/out-of-order-event handling (a resync refreshes rather than
+  duplicates), revoked-token handling (a sync failure marks the
+  connector `ERROR` without crashing and keeps the last-known-good
+  cursor), disconnect cleanup (evidence kept, syncing stopped),
+  connector-contract pagination tests shared in shape across both mocks,
+  webhook-signature attack tests, and permission/tenant-isolation
+  refusals — 24 new tests.
+
 ### Verified by tests
 
-409 passing tests (10 skip without the Firestore emulator), including three
+433 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):

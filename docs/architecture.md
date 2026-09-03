@@ -3526,3 +3526,115 @@ the system doesn't have would be a new capability, not a graph feature.
   retrieval rewrite — proportionate to what a single work item's grounded
   answer needs, not a general-purpose graph query language exposed to the
   model.
+
+# 79. Knowledge and Communication Connectors
+
+Milestone 18. The scope list names six connectors "in this order"
+(Confluence, Slack, Teams, Loom, Outlook, Gmail); the exit condition asks
+for something narrower and concrete: "a seeded project connects **at
+least one** knowledge connector and **one** communication connector."
+Jira (§26) and GitHub (§28) each took a full milestone to build for real;
+six connectors, each with OAuth, refresh, sync, webhooks, reconciliation,
+cursor state, rate-limiting, health, retry, and disconnect, is not a
+vertical slice. This milestone builds the **first** of each — Confluence
+(knowledge) and Slack (communication) — behind a shared, generalized
+contract, so Teams/Loom/Outlook/Gmail are a repeat of an established
+pattern for a later milestone, not a redesign. `IntegrationProvider`
+(§10) already declares all six (no `IntegrationAccount` for the other
+four can exist yet — nothing routes to them, same "reserve the
+vocabulary slot" reasoning §78 uses for `BLOCKS`/`DEPLOYED_AS`/`CAUSED`).
+
+## One normalized entity, not one per source
+
+`KnowledgeItem` — a Confluence page and a Slack message are both "a piece
+of external content PulseOS ingested and can point work at," so they
+share one collection with a `type` discriminant
+(`CONFLUENCE_PAGE`/`SLACK_MESSAGE`, extensible), rather than a
+`ConfluencePage` entity and a `Message` entity duplicating the same
+shape. `ConnectorSyncState` tracks cursor/health per scope
+(`NEVER_SYNCED → HEALTHY ⇄ ERROR`) — one entity, reused by both
+connectors, not a bespoke health tracker per source.
+
+```ts
+type KnowledgeItemType = "CONFLUENCE_PAGE" | "SLACK_MESSAGE";
+
+interface KnowledgeItem {
+  id: string; organizationId: string; projectId: string;
+  integrationAccountId: string;
+  type: KnowledgeItemType;
+  externalId: string; // dedup key alongside (organizationId, type)
+  title: string; // page title, or "#channel @ timestamp" for a message
+  url: string | null;
+  excerpt: string; // bounded preview, not the full raw page/thread
+  authorExternalName: string | null;
+  sourceUpdatedAt: Date;
+  syncedAt: Date;
+}
+```
+
+## Scope selection, not tenant ingestion
+
+Connecting binds one Confluence space or Slack channel to one PulseOS
+project (`KnowledgeItem.projectId`) — "do not ingest an entire tenant by
+default" is enforced structurally: `syncKnowledgeScope` takes an explicit
+`scopeKey` (space key / channel id) and there is no "sync everything"
+call anywhere in this milestone.
+
+## Correlation — deterministic first, and only that, this pass
+
+A `KnowledgeItem`'s title/excerpt is scanned for a Jira issue key
+(`[A-Z][A-Z0-9]+-\d+`, the same deterministic pattern
+`extractJiraKeys`/§29 already established for PR correlation) matching an
+existing `WorkItem`'s `JIRA_ISSUE` external link. A match creates a
+`WorkRelation` (`KNOWLEDGE_ITEM --MENTIONS--> WORK_ITEM`, §78's
+vocabulary gains one entry) with `provenance: 'SYSTEM_DERIVED'` and
+`confidence: 1.0` — a real regex match against a real linked issue key,
+not a guess. "AI suggestions second" (the milestone's own ordering) is
+not implemented this pass: fuzzy/semantic correlation without a Jira-key
+anchor would be `AI_INFERRED` and needs a real `AIModelProvider` call
+this milestone doesn't add — a scoped, honest follow-up.
+
+## Source ACLs — a real, honest limitation, not a fake preservation
+
+"Preserve source ACLs and re-check access at query time" would need
+either a per-external-user identity mapping (no PulseOS user is linked to
+a Confluence/Slack account anywhere in this codebase) or a per-project
+read gate (no entity in this codebase — `WorkItem` included — is gated
+by `ProjectMember`; every read is authorized at the organization level,
+`work.read`-shaped, §9). Building bespoke per-project ACLs for
+`KnowledgeItem` alone, when nothing else here has them, would be a new
+authorization capability, not a connector feature. `KnowledgeItem` reads
+are gated the same way everything else is — `knowledge.read`, an
+organization-level permission — and this file says so plainly rather
+than claiming a narrower guarantee this codebase cannot yet back up.
+
+## Webhooks, tokens, and what's real
+
+`verifySlackWebhookSignature` (Slack's `v0:timestamp:body` HMAC-SHA256
+scheme) is real, pure-crypto, fully tested — no external system needed,
+the same category as `verifyGitHubWebhookSignature` (§29). Connecting
+reuses `beginOAuthState`/`consumeOAuthState` (§52, Milestone 12) rather
+than a second CSRF-protection implementation. Both `ConfluenceCloudService`
+and `SlackApiService` are real, unverified-live REST adapters — no
+Confluence/Slack app is configured in this environment, so
+`MockConfluenceService`/`MockSlackService` are what actually run, same
+`.env.example` "leave blank to run the labelled mock adapter" pattern as
+every integration since Milestone 6.
+
+## Explicitly not done
+
+- Teams, Loom, Outlook/Calendar, Gmail/Calendar — the vocabulary slot
+  exists; no adapter does. A repeat of this milestone's own pattern, not
+  a redesign, when a future milestone builds them.
+- Sending anything. Communication connectors are read-only, as the
+  milestone requires; no draft-and-approve reply flow exists to gate,
+  because nothing here writes to Slack/Confluence/Outlook/Gmail at all.
+- Recurring/scheduled sync — `syncKnowledgeScope` is callable on demand
+  (an API route); wiring it onto §76's durable job runtime as a
+  `connector.sync` job type with real polling would need a scheduler
+  (Cloud Scheduler) this environment has no more access to than Cloud
+  Tasks itself (§76's own gap).
+- Per-user source-ACL enforcement (see above) — an honest, documented
+  gap, not a silent one.
+- AI-assisted (fuzzy/semantic) correlation — deterministic Jira-key
+  matching only, this pass.

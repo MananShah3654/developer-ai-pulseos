@@ -6,22 +6,24 @@ Milestone 12 — Production Hardening (in progress), Milestone 13 — AI
 Workforce Foundation (in progress), Milestone 14 — AI COO Goal Planning
 and Delegation (in progress), Milestone 15 — Durable Agent Runtime (in
 progress), Milestone 16 — Coding Agent Execution and Pull Request
-Delivery (in progress), Milestone 17 — Unified Work Graph (in progress)
-— the 13-20 AI workforce arc is being worked through continuously, one
+Delivery (in progress), Milestone 17 — Unified Work Graph (in progress),
+Milestone 18 — Knowledge and Communication Connectors (in progress) —
+the 13-20 AI workforce arc is being worked through continuously, one
 milestone at a time, per explicit user instruction not to pause between
 them.
 
 ## Goal
 
-All six in progress. See `docs/milestones/milestone-12-production-hardening.md`,
+All seven in progress. See `docs/milestones/milestone-12-production-hardening.md`,
 `milestone-13-ai-workforce-foundation.md`,
 `milestone-14-ai-coo-lanning-delegation.md`,
 `milestone-15-durable-agent-runtime.md`,
-`milestone-16-coding-agent-execution.md`, and
-`milestone-17-unified-work-graph.md`. Milestones 13-20 are a second
-arc layered on top of the 0-12 MVP — see the milestone table in
-`README.md` for the full list and dependency order. Built one at a time
-(architecture §73); 18-20 remain.
+`milestone-16-coding-agent-execution.md`,
+`milestone-17-unified-work-graph.md`, and
+`milestone-18-knowledge-communication-connectors.md`. Milestones 13-20
+are a second arc layered on top of the 0-12 MVP — see the milestone
+table in `README.md` for the full list and dependency order. Built one
+at a time (architecture §73); 19-20 remain.
 
 ## Already Done
 
@@ -677,6 +679,118 @@ Not yet done for Milestone 17:
   layer directly.
 - No graph-backed UI page.
 
+Milestone 18 — Knowledge and Communication Connectors, work done this session:
+
+- Architecture design added first (§79, appended after §78). Documents
+  the scope cut from the milestone's own literal 6-connector list down
+  to "at least one knowledge, at least one communication" (its own exit
+  condition's actual wording) — Confluence and Slack — behind one
+  generalized contract Teams/Loom/Outlook/Gmail can repeat later; the
+  one-normalized-entity decision (`KnowledgeItem`, not a `ConfluencePage`
+  + a `Message`); why source-ACL preservation is a real, documented
+  limitation rather than a fake guarantee (no per-external-user identity
+  mapping and no per-project read gate exist anywhere in this codebase —
+  building one for `KnowledgeItem` alone would be a new authorization
+  capability, not a connector feature).
+- `IntegrationProvider` (§10) widened to declare all six connectors
+  (`CONFLUENCE`/`SLACK`/`TEAMS`/`LOOM`/`OUTLOOK`/`GMAIL`) — an
+  authorization-adjacent, non-breaking vocabulary change; caught one real
+  fallout from it during typecheck: the Milestone 13 workforce UI's own
+  local `Connector` union type needed widening too (`workforce-workspace.tsx`).
+- `KnowledgeItem`/`ConnectorSyncState` domain entities
+  (`packages/domain/src/knowledge-item.ts`/`connector-sync-state.ts`) —
+  one normalized shape for ingested content regardless of source, one
+  cursor/health tracker regardless of connector. `WorkRelation` (§78)
+  gained `KNOWLEDGE_ITEM` as a node type and `MENTIONS` as a relation
+  type. Repositories (`knowledge-ports.ts`, in-memory + Firestore) follow
+  the same shape as every other tenant-scoped pair here.
+- Two new permissions, `knowledge.read`/`knowledge.manage` — granted to
+  `OWNER`/`MANAGER`/`PRODUCT_OWNER` (manage) and every internal role
+  including `DEVELOPER`/`QA` (read); `CLIENT` gets neither, same pattern
+  as `agent.*`/`goal.*`. An authorization-matrix change, reviewed and
+  accepted this session per AGENT_PROTOCOL.md.
+- New packages `@pulseos/integrations-confluence`/`@pulseos/integrations-slack`
+  — `ConfluenceService`/`SlackService` ports, `ConfluenceCloudService`
+  (real Confluence Cloud REST, HTTP Basic auth via email + API token)/
+  `SlackApiService` (real Slack Web API, Bearer token — distinguishes a
+  revoked-token error from a generic one) both unverified live, and
+  `MockConfluenceService`/`MockSlackService` (what actually run here —
+  real cursor-based pagination, a `revokeToken()` test seam for the
+  required revoked-token scenario). `verifySlackWebhookSignature` — real,
+  pure crypto (`v0:timestamp:body` HMAC-SHA256, 5-minute replay window),
+  same category as `verifyGitHubWebhookSignature`.
+- `knowledge-service.ts` (`packages/application`) —
+  `connectKnowledgeConnector`/`disconnectKnowledgeConnector` (reuse the
+  existing `connectIntegration`/`disconnectIntegration` domain functions
+  from Milestone 6, no new OAuth machinery invented), `syncKnowledgeScope`
+  (bounded to `MAX_PAGES_PER_SYNC = 20`, an explicit `scopeKey` — "do not
+  ingest an entire tenant" is structural), normalizes into `KnowledgeItem`
+  (dedup via `externalId`, refresh not duplicate on resync), correlates
+  deterministically (a Jira-key regex match against an existing
+  `WorkItem`'s linked issue — `AI_INFERRED`/fuzzy correlation explicitly
+  not attempted), records `ConnectorSyncState` success/failure.
+  `listKnowledgeItemsForProject` — the evidence read path.
+- New routes: `POST /api/org/[slug]/knowledge/connect`,
+  `POST .../knowledge/[integrationAccountId]/sync`,
+  `POST .../knowledge/[integrationAccountId]/disconnect`,
+  `GET /api/org/[slug]/projects/[projectId]/knowledge-items`,
+  `POST /api/webhooks/slack` (real signature verification, answers
+  Slack's real `url_verification` handshake; further event processing is
+  acknowledged but not yet acted on — see "Not yet done"). No dedicated
+  UI — same "ahead of Milestone 19" deferral as every prior milestone's
+  own new surfaces.
+- **Full verification caught a real, pre-existing gap, not a new bug**:
+  `mock-github-service.test.ts` (added in Milestone 15) called
+  `github.listPullRequests('repo_demo')` with an argument the mock's own
+  0-parameter signature doesn't accept — a real `tsc` error that a prior
+  session's `npm run typecheck` run apparently didn't surface (or
+  wasn't read carefully enough to catch — the workspace-level script
+  can print a nested workspace's failure yet still report exit code 0
+  overall, confirmed while investigating this). Fixed by dropping the
+  argument to match the mock's real signature. A concrete reminder to
+  grep full-repo typecheck output for `error TS`/`npm error` rather than
+  trusting the exit code alone — done for the rest of this milestone's
+  own verification and going forward.
+- Tests: `knowledge-item.test.ts` (4), `connector-sync-state.test.ts`
+  (3) — domain lifecycle/validation. `mock-confluence-service.test.ts`
+  (2)/`mock-slack-service.test.ts` (3) — the shared connector-contract
+  shape (empty-scope, cursor pagination) plus Slack's revoked-token
+  scenario. `webhook-signature.test.ts` (6) — signature/timestamp/replay
+  attack tests. `knowledge-service.test.ts` (6) — the exit-criteria
+  scenario (connect → sync → normalize → correlate → evidence-backed
+  graph traversal), duplicate/out-of-order-event handling, revoked-token
+  handling, disconnect cleanup, permission and tenant-isolation
+  refusals. 24 new tests (433 total, up from 409).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
+Not yet done for Milestone 18:
+
+- Not clicked through in a signed-in browser session (same pre-existing
+  Java/emulator gap, gap #2 below) — nor has a real Confluence site or
+  Slack app been exercised live (no credentials, same gap as every real
+  adapter since Milestone 6); only the mock adapters have actually run.
+- Teams, Loom, Outlook/Calendar, Gmail/Calendar connectors — the
+  vocabulary slot exists (`IntegrationProvider`); no adapter does. A
+  repeat of this milestone's own pattern for a later milestone, not a
+  redesign.
+- The Slack webhook route acknowledges every real event but does not yet
+  trigger an incremental sync from it — `syncKnowledgeScope` is callable
+  on demand only. Wiring push events to real-time sync, and/or a
+  recurring scheduled sync via §76's durable runtime, needs a scheduler
+  (Cloud Scheduler) this environment has no more access to than Cloud
+  Tasks itself.
+- AI-assisted (fuzzy/semantic) correlation beyond the deterministic
+  Jira-key match — explicitly deferred, needs a real `AIModelProvider`
+  call this pass doesn't add.
+- Per-external-user source-ACL enforcement — a real, honestly documented
+  limitation (§79's own section on it), not a silent gap. `KnowledgeItem`
+  reads are organization-level (`knowledge.read`), the same authorization
+  granularity as every other entity in this codebase.
+- No dedicated route-level tenant-isolation suite for the four new
+  routes (same gap noted for Milestones 13/14/15/16/17) — though
+  `knowledge-service.test.ts`'s own tenant-isolation case covers the
+  service layer directly.
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
@@ -689,16 +803,22 @@ Not yet done for Milestone 17:
   the new QA-verdict logic lives in the route handler instead. Do not
   "clean this up" by moving it into the shared service without checking
   all 13 dependent files first.
+- Sending anything via Slack/Confluence/Teams/Loom/Outlook/Gmail
+  (Milestone 18+) — every connector built or planned in this arc is
+  read-only; there is no draft-and-approve reply flow to "finish," and
+  none should be added without a fresh AGENT_PROTOCOL.md review (§79's
+  own "Explicitly out of scope": "Autonomous email/chat sending").
 
 ## Next
 
-Milestone 18 — Knowledge & Communication Connectors
-(Confluence/Slack/Teams/Loom/Outlook/Gmail): the first real source for
-the `Message` node §78 already reserved a slot for. Being worked
-immediately, per explicit instruction not to pause between milestones.
-Separately, still open: Milestone 12's full §58 E2E/CI-automation
-confirmation and `generateStructured` token gap; a route-level
-tenant-isolation suite for Milestones 13/14/15/16/17.
+Milestone 19 — AI Workforce Workspace: the full Hire/AI COO/assignment
+UX — the first UI-focused milestone in this arc, after five in a row
+(15-18) that deliberately deferred dedicated UI surfaces in favor of
+working backends ("ahead of Milestone 19" is the exact phrase used
+throughout). Being worked immediately, per explicit instruction not to
+pause between milestones. Separately, still open: Milestone 12's full
+§58 E2E/CI-automation confirmation and `generateStructured` token gap; a
+route-level tenant-isolation suite for Milestones 13/14/15/16/17/18.
 
 ---
 
@@ -814,6 +934,32 @@ These are real and should be closed before any deployment:
     already-visited-node tracking** (Milestone 17) — fine at this scale
     (a handful of edges per node, `maxDepth` capped at 5), untested
     against a large organization's full graph.
+19. **No per-external-user source-ACL enforcement for `KnowledgeItem`**
+    (Milestone 18) — an honest, documented limitation (§79's own
+    section), not a silent one. Reads are organization-level
+    (`knowledge.read`), the same granularity as everything else in this
+    codebase; a Confluence page visible to only three people in
+    Confluence is visible to every org member with `knowledge.read` once
+    ingested. Fixing this for real needs either a per-external-user
+    identity mapping or a per-project read gate — neither exists
+    anywhere in this codebase today, for any entity.
+20. **`ConfluenceCloudService`/`SlackApiService` are unverified live**
+    (Milestone 18), same category as every real adapter since Milestone
+    6 — no Confluence site or Slack app is configured here, so
+    `MockConfluenceService`/`MockSlackService` are what actually run.
+21. **The Slack webhook route acknowledges events but doesn't act on
+    them yet** (Milestone 18) — `syncKnowledgeScope` stays
+    on-demand-only; wiring push events (or a recurring scheduled sync)
+    needs a scheduler this environment has no more access to than Cloud
+    Tasks itself (§76's own gap, same root cause).
+22. **A prior session's full-repo `npm run typecheck` run did not
+    surface (or wasn't read carefully enough to catch) a real error in
+    `mock-github-service.test.ts`** — found and fixed while verifying
+    Milestone 18 (see that milestone's own write-up above). The
+    workspace-level typecheck script can print a nested workspace's
+    failure and still report exit code 0 overall; grepping full output
+    for `error TS`/`npm error` is now the standard for this session's
+    own verification, not just reading the exit code.
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a
@@ -822,10 +968,12 @@ second OAuth/App-auth flow and a public webhook endpoint; Milestone 11 added
 the existing Jira/GitHub OAuth flows; Milestone 13 added `agent.read`/
 `agent.manage`, Milestone 14 added `goal.read`/`goal.manage`, Milestone 15
 added a new public route (`POST /api/workers/agent-jobs`) to the
-permission/attack surface, and Milestone 16 gave `GitHubService` its first
+permission/attack surface, Milestone 16 gave `GitHubService` its first
 real write capability (`createPullRequest`) plus real credential minting
-(`exchangeForInstallationToken` scoping, `revokeInstallationToken`) — all
-required human approval before merge (AGENT_PROTOCOL.md, architecture
-§68), and all were given this session. Milestone 12's security work
-overall is itself the security gate the milestone file describes, and
-should get a final human look before being treated as fully closed out.
+(`exchangeForInstallationToken` scoping, `revokeInstallationToken`), and
+Milestone 18 added `knowledge.read`/`knowledge.manage` plus a second
+public webhook endpoint (`POST /api/webhooks/slack`) — all required human
+approval before merge (AGENT_PROTOCOL.md, architecture §68), and all were
+given this session. Milestone 12's security work overall is itself the
+security gate the milestone file describes, and should get a final human
+look before being treated as fully closed out.

@@ -14,8 +14,31 @@ import { conflictError } from '@pulseos/shared';
  * `.env.example`. It must never be mistaken for a real connection in the UI.
  */
 
-export const INTEGRATION_PROVIDERS = ['JIRA', 'GITHUB'] as const;
+/**
+ * §79, Milestone 18: adapters exist today only for `CONFLUENCE` and
+ * `SLACK` (the first knowledge and first communication connector, per
+ * the milestone's own exit condition — "at least one" of each, not all
+ * six). `TEAMS`/`LOOM`/`OUTLOOK`/`GMAIL` are declared so the vocabulary
+ * doesn't need a breaking change when a future milestone adds them, the
+ * same reasoning `WORK_RELATION_TYPES` already reserves slots for
+ * `BLOCKS`/`DEPLOYED_AS`/`CAUSED` — no `IntegrationAccount` for any of
+ * the four can exist yet; nothing routes to them.
+ */
+export const INTEGRATION_PROVIDERS = [
+  'JIRA',
+  'GITHUB',
+  'CONFLUENCE',
+  'SLACK',
+  'TEAMS',
+  'LOOM',
+  'OUTLOOK',
+  'GMAIL',
+] as const;
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
+
+export function isIntegrationProvider(value: unknown): value is IntegrationProvider {
+  return typeof value === 'string' && (INTEGRATION_PROVIDERS as readonly string[]).includes(value);
+}
 
 export const INTEGRATION_STATUSES = ['CONNECTED', 'DISCONNECTED', 'ERROR'] as const;
 export type IntegrationStatus = (typeof INTEGRATION_STATUSES)[number];
