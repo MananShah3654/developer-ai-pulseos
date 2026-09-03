@@ -7,6 +7,7 @@
 
 export * from './approvals';
 export * from './context/context';
+export * from './orchestrator/coding-orchestrator';
 export * from './orchestrator/document-orchestrator';
 export * from './orchestrator/goal-orchestrator';
 export * from './orchestrator/intent';
@@ -15,6 +16,7 @@ export * from './orchestrator/orchestrator';
 export * from './orchestrator/qa-orchestrator';
 export * from './orchestrator/write-orchestrator';
 export * from './policy/action-policy';
+export * from './prompts/code-change-plan.v1';
 export * from './prompts/document-extraction.v1';
 export * from './prompts/goal-plan.v1';
 export * from './prompts/meeting-extraction.v1';
@@ -30,6 +32,7 @@ export * from './providers/provider';
 export * from './providers/select-provider';
 export * from './providers/transcription-provider';
 export * from './risk-explanation';
+export * from './schemas/code-change-plan';
 export * from './schemas/document-extraction';
 export * from './schemas/goal-plan';
 export * from './schemas/meeting-extraction';

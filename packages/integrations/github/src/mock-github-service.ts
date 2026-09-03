@@ -1,7 +1,8 @@
-import { notFoundError } from '@pulseos/shared';
+import { conflictError, notFoundError } from '@pulseos/shared';
 
 import type {
   CheckRun,
+  CreatePullRequestInput,
   GitHubRepositoryInfo,
   GitHubService,
   PullRequest,
@@ -17,6 +18,8 @@ import type {
 export class MockGitHubService implements GitHubService {
   private readonly repository: GitHubRepositoryInfo;
   private readonly pullRequests = new Map<number, PullRequest>();
+  private readonly openBranches = new Set<string>();
+  private nextPrNumber = 1;
 
   constructor(repositoryId = 'repo_demo', fullName = 'acme-demo/payment-platform') {
     const [owner, name] = fullName.split('/');
@@ -60,8 +63,42 @@ export class MockGitHubService implements GitHubService {
     return [];
   }
 
-  /** Test/demo seam — not part of `GitHubService`, since real GitHub never lets a caller create a PR through this read-only interface. */
+  /** Test/demo seam for the webhook-driven correlation tests, which need a PR to already exist rather than being created through this service. */
   seedPullRequest(pr: PullRequest): void {
     this.pullRequests.set(pr.number, pr);
+  }
+
+  /**
+   * Real working code, not a stub: rejects a second open PR from the same
+   * branch (§77's duplicate-PR negative test), same shape a real
+   * `POST /repos/.../pulls` call would return (a 422 for an existing PR).
+   */
+  async createPullRequest(input: CreatePullRequestInput): Promise<PullRequest> {
+    if (this.openBranches.has(input.headBranch)) {
+      throw conflictError(`A pull request already exists for branch "${input.headBranch}"`, {
+        code: 'github.pull_request_already_exists',
+        details: { headBranch: input.headBranch },
+      });
+    }
+
+    const now = new Date();
+    const pr: PullRequest = {
+      number: this.nextPrNumber++,
+      title: input.title,
+      body: input.body,
+      state: 'open',
+      headRef: input.headBranch,
+      baseRef: input.baseBranch,
+      authorLogin: 'pulseos-developer-agent',
+      url: `https://github.com/${this.repository.fullName}/pull/${this.nextPrNumber - 1}`,
+      createdAt: now,
+      updatedAt: now,
+      mergedAt: null,
+    };
+
+    this.pullRequests.set(pr.number, pr);
+    this.openBranches.add(input.headBranch);
+
+    return pr;
   }
 }

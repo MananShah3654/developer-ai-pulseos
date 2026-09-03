@@ -53,13 +53,34 @@ export interface InstallationToken {
   readonly expiresAt: Date;
 }
 
-/** Exchanges the App JWT for a short-lived (1h) token scoped to one installation. */
+export interface InstallationTokenScope {
+  /** Narrows the token to specific repositories by name (not full_name) — GitHub's own `repositories` field. Omit for every repository the installation covers. */
+  readonly repositories?: readonly string[];
+  /** Narrows the token's permissions below what the installation itself has — e.g. `{ contents: 'write', pull_requests: 'write' }` for a Developer Agent run, which never needs `administration` or `secrets`. */
+  readonly permissions?: Readonly<Record<string, string>>;
+}
+
+/**
+ * Exchanges the App JWT for a short-lived (1h) token scoped to one
+ * installation — and, when `scope` is given, further narrowed to specific
+ * repositories/permissions (§77, Milestone 16: "mint short-lived,
+ * least-privilege repository credentials for the specific assignment").
+ */
 export async function exchangeForInstallationToken(
   appId: string,
   privateKeyPem: string,
   installationId: string,
+  scope?: InstallationTokenScope,
 ): Promise<InstallationToken> {
   const jwt = buildGitHubAppJwt(appId, privateKeyPem);
+
+  const body =
+    scope === undefined
+      ? undefined
+      : JSON.stringify({
+          ...(scope.repositories !== undefined ? { repositories: scope.repositories } : {}),
+          ...(scope.permissions !== undefined ? { permissions: scope.permissions } : {}),
+        });
 
   const response = await fetch(
     `https://api.github.com/app/installations/${installationId}/access_tokens`,
@@ -69,7 +90,9 @@ export async function exchangeForInstallationToken(
         Authorization: `Bearer ${jwt}`,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
+      ...(body !== undefined ? { body } : {}),
     },
   );
 
@@ -88,6 +111,27 @@ export async function exchangeForInstallationToken(
   const json = (await response.json()) as { token: string; expires_at: string };
 
   return { token: json.token, expiresAt: new Date(json.expires_at) };
+}
+
+/**
+ * Revokes an installation token immediately, before its natural 1h
+ * expiry — the workspace-teardown half of "mint short-lived,
+ * least-privilege repository credentials" (§77). A best-effort call: a
+ * token that has already expired or was never used still gets an
+ * attempted revoke, and a failure here is logged by the caller, never
+ * thrown, since teardown must still proceed either way.
+ */
+export async function revokeInstallationToken(token: string): Promise<boolean> {
+  const response = await fetch('https://api.github.com/installation/token', {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
+  });
+
+  return response.ok;
 }
 
 /**

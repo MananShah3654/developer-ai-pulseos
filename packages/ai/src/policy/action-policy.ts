@@ -76,6 +76,13 @@ export const ACTION_TYPES = [
   // entries above: it goes through the identical Approval/audit path.
   'agentJob.completeTask',
 
+  // Approval required — a Developer Agent opening a real pull request
+  // (§77, Milestone 16). The milestone is explicit that "human review" is
+  // required for PRs even though merging/deployment stay separately
+  // prohibited (`production.mergePullRequest`/`production.deploy` below) —
+  // this is the "propose" half of that boundary.
+  'code.proposePullRequest',
+
   // Forbidden automatically (§22) — no tool in this package calls these; they
   // exist here only so "forbidden" is an enforced, testable classification
   // rather than an assumption.
@@ -111,6 +118,7 @@ const CLASSIFICATION: Record<ActionType, PolicyDecision> = {
   'work.createFromQaReport': 'REQUIRES_APPROVAL',
   'qa.suggestTestScenarios': 'AUTO_ALLOWED',
   'agentJob.completeTask': 'REQUIRES_APPROVAL',
+  'code.proposePullRequest': 'REQUIRES_APPROVAL',
 
   'jira.deleteIssue': 'FORBIDDEN',
   'project.delete': 'FORBIDDEN',

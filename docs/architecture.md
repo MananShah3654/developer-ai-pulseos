@@ -3202,3 +3202,162 @@ rather than a cost-based one: cost tracking depends on token usage, which
 - A dedicated job-monitoring UI — §"Scope" asks only to "surface job
   state... in the existing audit/run views," not a new page; Milestone 19
   owns the full workforce UI.
+
+# 77. Coding Agent Execution and Pull Request Delivery
+
+Milestone 16. "PulseOS supervises an existing coding runtime rather than
+building a coding model" (the milestone's own framing) — the model's job
+is a small, grounded, schema-validated implementation *plan*
+(`CodeChangePlan`); a deterministic executor is what actually touches a
+filesystem, runs commands, and pushes to git. This split is not
+incidental: it's what lets the executor, which runs under the durable
+runtime's zero-permission `systemContextForJob` (§76), never need to call
+an `authorize()`-gated function at all — the plan is generated once,
+under the real, authorized caller's `TenantContext`, before the job is
+ever enqueued.
+
+No external coding-runtime vendor is named anywhere in the architecture
+or `.env.example` — the same situation Milestone 9 already documented for
+speech-to-text (`MockTranscriptionProvider`'s own doc comment). Building
+a "real" adapter against an unrequested SaaS coding agent would be
+inventing an integration, not filling a scaffolded one. The one real,
+functioning implementation, `LocalGitCodingRuntimeProvider`, is real code
+that genuinely clones, branches, commits, and pushes with actual `git`
+subprocesses — the "unverified live" half is only that this environment
+has no real GitHub App credentials to clone/push a real `github.com`
+repository with; a plain local path is used as the remote instead (real
+git, real push, real branch — just not GitHub's servers), auto-bootstrapped
+on first use the same way `LocalDiskObjectStorage` stands in for GCS.
+
+## Isolation — what's real here, and what genuinely isn't
+
+- **Filesystem**: a fresh, uniquely-named OS temp directory per run,
+  removed on teardown. Real.
+- **Process**: every command is spawned directly (no shell, except the
+  one documented Windows exception below), so shell metacharacters in a
+  commit message or file path can't be interpreted as separate commands.
+  Real.
+- **Commands**: a fixed allowlist — `git` (any subcommand, since the
+  executor's own call sites are the only caller) and `npm` restricted to
+  `ci`/`install`/`run`/`test`. No `node` entry, deliberately: `node -e
+  <script>` would be an unrestricted escape hatch around every other
+  restriction here, and nothing in this milestone's executor needs raw
+  `node`. Enforced by `runCommand` itself, not left to the caller. Real.
+- **Environment**: the child process receives an explicit allowlist of
+  names it needs to function (`PATH`, a handful of Windows path/shell
+  variables, a synthetic non-secret git commit identity) — every API key,
+  webhook secret, and credential in this process's own environment is
+  simply absent, not merely unused. Real.
+- **Time**: a wall-clock timeout kills the process tree. Real.
+- **Secrets in output**: a redaction pass (known credential values, plus
+  generic GitHub-token/AWS-key/PEM-block patterns) runs on every captured
+  command output before it's stored. Real, defense-in-depth on top of the
+  environment stripping above.
+- **Filesystem/CPU/network namespacing**: not real. There is no
+  container or VM runtime available in this environment (no Docker, same
+  class of gap as "no Java runtime," "no GCP credentials") — a properly
+  sandboxed coding agent in production would run each workspace inside a
+  container or microVM (gVisor, Firecracker, plain Docker), which this
+  implementation does not do. The command allowlist substantially narrows
+  what a compromised or malicious proposal could do even without that
+  layer (no `curl`/`wget`/arbitrary binary is reachable at all), but this
+  is a documented limitation, not a silent one.
+
+## Credentials
+
+A GitHub App installation token, minted per-run and scoped down with
+GitHub's own `repositories`/`permissions` request fields to exactly the
+one target repository and the two permissions a coding run needs
+(`contents: write`, `pull_requests: write`) — "short-lived,
+least-privilege repository credentials for the specific assignment," the
+milestone's own words. Embedded directly in the authenticated clone URL
+(`https://x-access-token:<token>@github.com/owner/repo.git`), added to
+the secret-redaction list for that run, and explicitly revoked
+(`DELETE /installation/token`, best-effort — teardown proceeds either
+way) once the workspace is torn down. Unverified live, same caveat as
+`GitHubAppService` since Milestone 7: no GitHub App is configured here, so
+`LocalGitCodingRuntimeProvider`'s local-remote path is what actually runs,
+minting nothing.
+
+## Repository access — internal entities are the source of truth
+
+A coding run's target is always an org-connected `GitHubRepository.id`,
+resolved with a tenant-scoped lookup — never a free-text repository name
+a caller could point anywhere. `startCodingAssignment` (`@pulseos/ai`)
+refuses immediately if the id doesn't resolve within the caller's
+organization, and the executor re-checks the same thing before ever
+provisioning a workspace (defense in depth against a tampered job
+payload). This is what makes "the runtime cannot access an unauthorized
+repository" (the milestone's exit condition) a lookup, not a policy a
+caller could talk their way around.
+
+## Data shape — one real collection
+
+`CodingRun` — session metadata, steps (commands/file-changes/test-runs/
+security-scans, embedded, same folding reasoning as `AgentJob.checkpoints`
+and `AgentRun.steps`), changed-file stats, and the resulting PR's
+identifiers, once one exists. No separate `ToolInvocation`/`ArtifactSet`
+collection: a step's full (untruncated, redacted) output lives in
+`ObjectStorage` when it's large, referenced by `artifactRef`; the domain
+record only ever holds a bounded preview.
+
+## Flow — one pass, then a lightweight resume
+
+`startCodingAssignment` (real user context): validates the assignment
+(active employee, connected repository, no already-active run on this
+work item), drafts a grounded `CodeChangePlan` (honest-floor-then-
+`generateStructured`, same shape as every orchestrator here), creates the
+`CodingRun`, and enqueues a `codingAssignment.execute` `AgentJob` (§76)
+with the plan already attached to its payload.
+
+The executor's **first pass** — provision, apply the plan's file changes,
+scan them for secret-shaped content *before* they ever touch disk, run
+`npm test` if the cloned repo has one, diff, commit, push, tear down the
+workspace and revoke the credential — all happens in one call, never
+resumed mid-workspace: a crashed attempt's temp directory is not
+something a different worker (possibly a different machine, in a real
+deployment) can pick back up, unlike the durable state `AgentJob` itself
+carries. Once the branch is pushed, it's durable on the remote regardless
+of the workspace's own lifetime, so nothing about the resumed half needs
+a workspace at all.
+
+Pushing the branch itself is not approval-gated — it's an isolated,
+reversible action nobody sees until a PR exists. **Opening the pull
+request is** ("require human review for pull requests," the milestone's
+own words): the first pass ends by requesting a real `Approval`
+(`code.proposePullRequest`, `REQUIRES_APPROVAL`) and returning
+`WAITING_APPROVAL`, exactly like `agentJob.completeTask` (§76). The
+**resume pass** — triggered by the same generic `Approval` decision path
+every other action type here uses (`write-orchestrator.ts`'s
+`executeApproval` dispatch, one more case) — does one thing: call
+`GitHubService.createPullRequest`, record the resulting
+`PullRequestSnapshot`, link the `WorkItem` (`GITHUB_PULL_REQUEST`, the
+same external-link type Milestone 7's webhook correlation already uses),
+and mark the `CodingRun` `PR_PROPOSED`.
+
+There is deliberately no `mergePullRequest` capability anywhere in this
+stack — `production.mergePullRequest` has been `FORBIDDEN` in the Action
+Policy Engine since Milestone 5 (§22), and `GitHubService` never grew a
+method policy would refuse to let anything call.
+
+## Explicitly not done
+
+- Real repository content is never given to the model. The workspace a
+  plan targets doesn't exist yet when `startCodingAssignment` runs
+  (proposal happens before provisioning) — a real "reads the codebase
+  before proposing" capability is a deeper capability than this
+  milestone's vertical slice claims. The deterministic honest-floor draft
+  reflects this: a small, safe, always-valid change (a tracking note
+  under `docs/developer-agent/`), refined but not fundamentally
+  reimagined by `generateStructured`.
+- Container/VM-level sandboxing (see "Isolation" above) — no such runtime
+  is available in this environment.
+- Handling review feedback as a new versioned assignment/run — the
+  milestone's own scope note describes this; nothing here yet re-runs a
+  coding assignment in response to PR review comments. A real, scoped
+  follow-up once Milestone 17's provenance graph exists to link the
+  versions together.
+- A dedicated coding-run UI — same "ahead of Milestone 19" reasoning §76
+  already applies to job state; `GET /api/org/[slug]/coding-runs/[id]`
+  and `GET .../work-items/[id]/coding-assignments` exist and are fully
+  functional, just not surfaced in a page yet.

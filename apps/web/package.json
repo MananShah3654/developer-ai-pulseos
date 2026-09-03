@@ -15,6 +15,7 @@
     "@pulseos/database": "*",
     "@pulseos/domain": "*",
     "@pulseos/events": "*",
+    "@pulseos/integrations-coding-runtime": "*",
     "@pulseos/integrations-github": "*",
     "@pulseos/integrations-jira": "*",
     "@pulseos/shared": "*",

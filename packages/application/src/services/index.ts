@@ -1,5 +1,6 @@
 export * from './agent-job-service';
 export * from './agent-service';
+export * from './coding-run-service';
 export * from './demo-seed-service';
 export * from './goal-service';
 export * from './document-service';

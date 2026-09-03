@@ -12,10 +12,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@pulseos/ai": "*",
     "@pulseos/application": "*",
     "@pulseos/database": "*",
     "@pulseos/domain": "*",
     "@pulseos/events": "*",
-    "@pulseos/shared": "*"
+    "@pulseos/integrations-coding-runtime": "*",
+    "@pulseos/integrations-github": "*",
+    "@pulseos/shared": "*",
+    "@pulseos/storage": "*"
   }
 }

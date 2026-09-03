@@ -4,10 +4,15 @@ import { createProjectForContext, createWorkItemForContext, sequentialIdGenerato
 import {
   createInMemoryAgentRepositories,
   createInMemoryAiRepositories,
+  createInMemoryGitHubRepositories,
   createInMemoryGoalRepositories,
+  createInMemoryIntegrationRepositories,
   createInMemoryWorkRepositories,
   InMemoryAgentJobRepository,
+  InMemoryCodingRunRepository,
 } from '@pulseos/database';
+import { LocalGitCodingRuntimeProvider } from '@pulseos/integrations-coding-runtime';
+import type { ObjectStorage } from '@pulseos/storage';
 import {
   approveApproval,
   createAgentDefinition,
@@ -58,12 +63,28 @@ describe('agent-job-runtime (Milestone 15)', () => {
 
   beforeEach(async () => {
     clock = advanceableClock(new Date('2026-01-01T00:00:00.000Z'));
+    const noopStorage: ObjectStorage = {
+      async upload() {},
+      async download() {
+        throw new Error('not used in this test');
+      },
+      async delete() {},
+      async getSignedDownloadUrl() {
+        return null;
+      },
+    };
+
     deps = {
       agentJobs: new InMemoryAgentJobRepository(),
       agents: createInMemoryAgentRepositories(),
       goals: createInMemoryGoalRepositories(),
       work: createInMemoryWorkRepositories(),
       ai: createInMemoryAiRepositories(),
+      integrations: createInMemoryIntegrationRepositories(),
+      github: createInMemoryGitHubRepositories(),
+      codingRuns: new InMemoryCodingRunRepository(),
+      codingRuntime: new LocalGitCodingRuntimeProvider(),
+      storage: noopStorage,
       clock,
       ids: sequentialIdGenerator(),
     };

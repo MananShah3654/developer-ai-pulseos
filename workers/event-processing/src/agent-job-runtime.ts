@@ -1,7 +1,16 @@
 import type { Clock, IdGenerator } from '@pulseos/application';
-import type { AgentJobRepository, AgentRepositories, GoalRepositories } from '@pulseos/database';
+import type {
+  AgentJobRepository,
+  AgentRepositories,
+  CodingRunRepository,
+  GitHubRepositories,
+  GoalRepositories,
+  IntegrationRepositories,
+} from '@pulseos/database';
 import type { AiRepositories } from '@pulseos/database';
 import type { WorkRepositories } from '@pulseos/database';
+import type { CodingRuntimeProvider } from '@pulseos/integrations-coding-runtime';
+import type { ObjectStorage } from '@pulseos/storage';
 import {
   type AgentJob,
   failAgentJobAttempt,
@@ -37,6 +46,11 @@ export interface AgentJobRuntimeDeps {
   readonly goals: GoalRepositories;
   readonly work: WorkRepositories;
   readonly ai: AiRepositories;
+  readonly integrations: IntegrationRepositories;
+  readonly github: GitHubRepositories;
+  readonly codingRuns: CodingRunRepository;
+  readonly codingRuntime: CodingRuntimeProvider;
+  readonly storage: ObjectStorage;
   readonly clock: Clock;
   readonly ids: IdGenerator;
 }

@@ -10,12 +10,17 @@
  */
 
 export * from './agent-job-runtime';
+export * from './coding-run-executor';
 export * from './planned-task-executor';
 
 import type { AgentJobExecutor } from './agent-job-runtime';
+import { CODING_ASSIGNMENT_JOB_TYPE, executeCodingAssignment } from './coding-run-executor';
 import { executePlannedTask, PLANNED_TASK_JOB_TYPE } from './planned-task-executor';
 
 /** The registered executors this worker knows how to run. */
 export function defaultAgentJobExecutors(): Readonly<Record<string, AgentJobExecutor>> {
-  return { [PLANNED_TASK_JOB_TYPE]: executePlannedTask };
+  return {
+    [PLANNED_TASK_JOB_TYPE]: executePlannedTask,
+    [CODING_ASSIGNMENT_JOB_TYPE]: executeCodingAssignment,
+  };
 }

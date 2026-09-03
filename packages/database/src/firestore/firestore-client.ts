@@ -126,3 +126,7 @@ export const GOAL_COLLECTIONS = {
 export const AGENT_JOB_COLLECTIONS = {
   agentJobs: 'agentJobs',
 } as const;
+
+export const CODING_RUN_COLLECTIONS = {
+  codingRuns: 'codingRuns',
+} as const;

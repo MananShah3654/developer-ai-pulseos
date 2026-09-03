@@ -61,10 +61,26 @@ export interface CheckRun {
   readonly url: string;
 }
 
+export interface CreatePullRequestInput {
+  readonly repositoryId: string;
+  readonly title: string;
+  readonly body: string;
+  readonly headBranch: string;
+  readonly baseBranch: string;
+}
+
 export interface GitHubService {
   listRepositories(): Promise<readonly GitHubRepositoryInfo[]>;
   listPullRequests(repositoryId: string): Promise<readonly PullRequest[]>;
   getPullRequest(repositoryId: string, number: number): Promise<PullRequest>;
   getReviews(repositoryId: string, number: number): Promise<readonly Review[]>;
   getChecks(repositoryId: string, ref: string): Promise<readonly CheckRun[]>;
+  /**
+   * The one write this interface exposes (§28, §77, Milestone 16) — opening
+   * a PR for human review. There is deliberately no `mergePullRequest`:
+   * `production.mergePullRequest` is `FORBIDDEN` in the Action Policy
+   * Engine (§22), and this interface doesn't offer a capability that
+   * policy would refuse anyway.
+   */
+  createPullRequest(input: CreatePullRequestInput): Promise<PullRequest>;
 }

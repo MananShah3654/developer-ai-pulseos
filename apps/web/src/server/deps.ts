@@ -7,9 +7,11 @@ import {
   type AgentJobRepository,
   type AgentRepositories,
   type AiRepositories,
+  type CodingRunRepository,
   createFirestoreAgentJobRepositories,
   createFirestoreAgentRepositories,
   createFirestoreAiRepositories,
+  createFirestoreCodingRunRepositories,
   createFirestoreDocumentRepositories,
   createFirestoreGitHubRepositories,
   createFirestoreGoalRepositories,
@@ -32,6 +34,7 @@ import {
   type TranscriptionProvider,
 } from '@pulseos/ai';
 import { type EventPublisher, getQueueProvider, InProcessEventPublisher, type QueueProvider } from '@pulseos/events';
+import { type CodingRuntimeProvider, LocalGitCodingRuntimeProvider } from '@pulseos/integrations-coding-runtime';
 import { getObjectStorage, type ObjectStorage } from '@pulseos/storage';
 
 /**
@@ -61,6 +64,8 @@ export type AppDeps = ServiceDeps &
     agents: AgentRepositories;
     goals: GoalRepositories;
     agentJobs: AgentJobRepository;
+    codingRuns: CodingRunRepository;
+    codingRuntime: CodingRuntimeProvider;
     provider: AIModelProvider;
     transcription: TranscriptionProvider;
     secrets: SecretStore;
@@ -84,6 +89,8 @@ export function getServiceDeps(): AppDeps {
     agents: createFirestoreAgentRepositories(),
     goals: createFirestoreGoalRepositories(),
     agentJobs: createFirestoreAgentJobRepositories().agentJobs,
+    codingRuns: createFirestoreCodingRunRepositories().codingRuns,
+    codingRuntime: new LocalGitCodingRuntimeProvider(),
     clock: systemClock,
     ids: uuidIdGenerator,
     provider: getAIModelProvider(),

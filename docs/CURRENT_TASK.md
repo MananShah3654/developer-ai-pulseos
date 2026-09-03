@@ -5,19 +5,21 @@
 Milestone 12 — Production Hardening (in progress), Milestone 13 — AI
 Workforce Foundation (in progress), Milestone 14 — AI COO Goal Planning
 and Delegation (in progress), Milestone 15 — Durable Agent Runtime (in
-progress) — the 13-20 AI workforce arc is being worked through
-continuously, one milestone at a time, per explicit user instruction not
-to pause between them.
+progress), Milestone 16 — Coding Agent Execution and Pull Request
+Delivery (in progress) — the 13-20 AI workforce arc is being worked
+through continuously, one milestone at a time, per explicit user
+instruction not to pause between them.
 
 ## Goal
 
-All four in progress. See `docs/milestones/milestone-12-production-hardening.md`,
+All five in progress. See `docs/milestones/milestone-12-production-hardening.md`,
 `milestone-13-ai-workforce-foundation.md`,
-`milestone-14-ai-coo-lanning-delegation.md`, and
-`milestone-15-durable-agent-runtime.md`. Milestones 13-20 are a second
+`milestone-14-ai-coo-lanning-delegation.md`,
+`milestone-15-durable-agent-runtime.md`, and
+`milestone-16-coding-agent-execution.md`. Milestones 13-20 are a second
 arc layered on top of the 0-12 MVP — see the milestone table in
 `README.md` for the full list and dependency order. Built one at a time
-(architecture §73); 16-20 remain.
+(architecture §73); 17-20 remain.
 
 ## Already Done
 
@@ -459,25 +461,149 @@ Not yet done for Milestone 15:
   verification) is a deliberate, documented simplification, not a
   planned follow-up within this arc — see gap #12.
 
+Milestone 16 — Coding Agent Execution and Pull Request Delivery, work done this session:
+
+- Architecture design added first (§77, appended after §76). Documents
+  the AI-plan/deterministic-execution split (and why it means the
+  executor never needs to call an `authorize()`-gated function, running
+  as it does under §76's zero-permission system context), what's real
+  vs. not in the isolation model, credential scoping, the
+  internal-entities-are-the-source-of-truth repository check, and what's
+  explicitly not done.
+- `CodingRun` domain entity (`packages/domain/src/coding-run.ts`) —
+  status machine `PENDING → PROVISIONING → RUNNING → (AWAITING_APPROVAL
+  → PR_PROPOSED) | FAILED | CANCELLED | TIMED_OUT`, embedded
+  `CodingRunStep`s (PLAN/FILE_CHANGE/COMMAND/TEST_RUN/SECURITY_SCAN) and
+  `ChangedFile` stats — one real collection, same folding reasoning as
+  `AgentJob`/`AgentRun`. Repositories (`coding-run-ports.ts`, in-memory +
+  Firestore) follow the identical create/findById/update/list shape
+  every other tenant-scoped repository pair here uses.
+- New package `@pulseos/integrations-coding-runtime` — the
+  `CodingRuntimeProvider` port and `LocalGitCodingRuntimeProvider`, the
+  one real, functioning implementation (no external coding-runtime
+  vendor is named anywhere in the architecture or `.env.example`, the
+  same situation Milestone 9 already documented for transcription — see
+  §77's own doc comment for the full reasoning). Real `git` subprocesses
+  (no shell, so commit messages/paths can't be interpreted as separate
+  commands), a strict command allowlist (`git`; `npm` restricted to
+  `ci`/`install`/`run`/`test` — deliberately no `node`, which would be an
+  unrestricted JS-execution escape hatch and isn't needed by anything
+  here), a stripped child environment (secrets are absent, not merely
+  unused), a wall-clock timeout with process kill, and output redaction
+  (known credential values plus generic secret-shaped patterns) before
+  anything is persisted. Auto-bootstraps a local bare git repository as
+  its "remote" when no real `https://` URL is given — the same
+  "genuinely-working local stand-in" reasoning `LocalDiskObjectStorage`
+  already applies to GCS.
+- `GitHubService` gained its first real write capability (§28 extension):
+  `createPullRequest`, implemented for real in `GitHubAppService`
+  (unverified live, same caveat as every real GitHub call since
+  Milestone 7) and for real in `MockGitHubService` (refuses a second PR
+  from the same branch — a real 422-shaped rejection, not a stub).
+  `exchangeForInstallationToken` gained optional repository/permission
+  scoping, and a new `revokeInstallationToken` — "mint short-lived,
+  least-privilege repository credentials for the specific assignment"
+  and revoke them at teardown, both real, both unverified live.
+- `startCodingAssignment` (`packages/ai/src/orchestrator/coding-orchestrator.ts`)
+  — the entire AI-plan half in one authorized call: validates the
+  assignment (active employee, org-connected repository via a
+  tenant-scoped lookup — never a free-text repo name, no already-active
+  run on this work item), drafts a `CodeChangePlan` (honest floor: a
+  tracking note under `docs/developer-agent/`, refined by
+  `generateStructured`), creates the `CodingRun`, and enqueues a
+  `codingAssignment.execute` `AgentJob` (§76) with the plan already on
+  its payload — specifically so the executor, which later runs under
+  §76's zero-permission `systemContextForJob`, never needs to
+  self-authorize.
+- `executeCodingAssignment` (`workers/event-processing/src/coding-run-executor.ts`)
+  — the deterministic half. First pass (never resumed mid-workspace, since
+  a crashed attempt's temp directory isn't something a different worker
+  can pick back up): mints a scoped credential when real GitHub App
+  config exists, provisions the workspace, scans the plan's file content
+  for secret-shaped strings *before* writing anything to disk, applies
+  the changes, runs `npm test` if the cloned repo has one, diffs, commits,
+  pushes, tears the workspace down (revoking the credential), and
+  requests a real `Approval` (`code.proposePullRequest`,
+  `REQUIRES_APPROVAL` in `action-policy.ts`) — pushing the branch itself
+  is not approval-gated (isolated, reversible, nobody sees it yet);
+  opening the PR is, per the milestone's own "require human review for
+  pull requests." Resume (`write-orchestrator.ts`'s `executeApproval`,
+  one more case alongside `agentJob.completeTask`) is a single
+  lightweight `createPullRequest` call plus a `PullRequestSnapshot` and a
+  `GITHUB_PULL_REQUEST` external link on the `WorkItem` (Milestone 7's
+  own link type) — no workspace needed for this half at all.
+  `production.mergePullRequest` has been `FORBIDDEN` since Milestone 5;
+  nothing here ever grew a method policy would refuse anyway.
+- New routes: `POST`/`GET
+  /api/org/[slug]/work-items/[workItemId]/coding-assignments` (start an
+  assignment; list runs for a work item) and `GET
+  /api/org/[slug]/coding-runs/[codingRunId]` (one run's full evidence
+  chain). `agent.manage` + `work.assign` gated, `AI_ACTION` rate-limited.
+  No dedicated UI surface — same "ahead of Milestone 19" deferral §76
+  already applied to `/api/org/[slug]/agent-jobs`.
+- Full verification caught a real test-design bug, not a code one: the
+  first end-to-end test run (using deterministic, test-reset-every-run
+  ids) reused the exact same local git remote path and branch name a
+  prior run had already pushed to, and the second run's push was
+  correctly rejected as non-fast-forward — the executor was right, the
+  test's ids weren't unique enough for a runtime that (correctly, by
+  design) persists its local git remote per repository. Fixed by giving
+  the test's seeded repository a run-unique id.
+- Tests: `coding-run.test.ts` (9 — lifecycle, terminal-state refusal,
+  steps/changed-files, PR proposal), `local-git-coding-runtime-provider.test.ts`
+  (6 — real bootstrap/clone/branch, real diff/commit/push plus teardown,
+  command allowlist and npm-subcommand allowlist refusal, a real timeout
+  kill), `redact.test.ts` (9 — known-secret and generic-pattern
+  redaction, PEM blocks, statelessness across calls, the pre-write secret
+  scan), `mock-github-service.test.ts` (3 — real PR creation, the
+  required duplicate-PR-on-the-same-branch refusal, a second PR from a
+  different branch succeeding), `coding-run-executor.test.ts` (4 — the
+  full exit-criteria scenario against a real local git remote, plus
+  unauthorized-repository, duplicate-active-assignment, and
+  permission-boundary refusals). 31 new tests (389 total, up from 358).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
+Not yet done for Milestone 16:
+
+- Not clicked through in a signed-in browser session (same pre-existing
+  Java/emulator gap, gap #2 below) — nor has the real GitHub App /
+  Cloud Tasks path been exercised live (no credentials, same gap as
+  every real adapter since Milestone 6); only the local git remote and
+  `InProcessQueueProvider` have actually run.
+- No container/VM-level sandbox (no Docker available here) — isolation
+  is real at the process/command/environment level, documented as a
+  genuine limitation in §77, not silently assumed away.
+- No repository-content-aware planning: the model never sees the actual
+  codebase before proposing a change (the workspace doesn't exist yet at
+  proposal time) — the deterministic draft is deliberately conservative
+  for this reason. A real "reads the repo first" capability is a deeper
+  follow-up, not this milestone's vertical slice.
+- Review-feedback-as-a-new-versioned-run (the milestone's own scope
+  note) is not implemented — nothing here re-runs a coding assignment in
+  response to PR review comments yet. A real follow-up once Milestone
+  17's provenance graph exists to link the versions together.
+- No dedicated route-level tenant-isolation suite for the two new
+  routes (same gap noted for Milestones 13/14/15).
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
   authorization; nothing in this session attempted it.
-- Coding-agent sandbox execution and PR delivery (Milestone 16+) —
-  Milestone 15 only runs the `plannedTask.execute` executor; it does not
-  write or push code.
+- Autonomous merge/deployment (Milestone 16+) — `production.
+  mergePullRequest`/`production.deploy` stay `FORBIDDEN` in the Action
+  Policy Engine, unchanged since Milestone 5; nothing in this session
+  attempted to add a path around that.
 
 ## Next
 
-Milestone 16 — Coding Agent Execution and Pull Request Delivery: the
-sandboxed coding agent that Milestone 15's runtime is designed to host —
-the first milestone likely to need a real code-execution sandbox this
-environment cannot provide live (no container/VM sandbox available
-here; same class of gap as Cloud Tasks). Being worked immediately, per
-explicit instruction not to pause between milestones. Separately, still
-open: Milestone 12's full §58 E2E/CI-automation confirmation and
-`generateStructured` token gap; a route-level tenant-isolation suite for
-Milestones 13/14/15.
+Milestone 17 — Unified Work Graph: the decision → work → code → QA →
+outcome provenance graph, tying together every entity Milestones 1-16
+already produce (evidence, `WorkItem`, `CodingRun`/PR, QA result) into one
+traceable chain — likely no new external infrastructure dependency,
+unlike 15/16. Being worked immediately, per explicit instruction not to
+pause between milestones. Separately, still open: Milestone 12's full
+§58 E2E/CI-automation confirmation and `generateStructured` token gap; a
+route-level tenant-isolation suite for Milestones 13/14/15/16.
 
 ---
 
@@ -562,16 +688,32 @@ These are real and should be closed before any deployment:
     actually runs here, and only within a single process (a restart
     loses anything still `QUEUED` there; the durable-runtime guarantees
     Milestone 15 built are only as real as the queue behind them).
+14. **The Developer Agent's isolation is process-level, not container/VM-
+    level** (Milestone 16, §77's own "Isolation" section spells out
+    exactly what's real: filesystem/process/command-allowlist/environment/
+    timeout/output-redaction, and what isn't: no gVisor/Firecracker/Docker
+    namespacing). No container runtime is available in this environment
+    to build or verify one — same class of gap as "no Java runtime," "no
+    GCP credentials." A real production deployment should add this layer
+    before running the coding runtime against untrusted or
+    lower-trust-than-today assignments.
+15. **`GitHubAppService.createPullRequest`/`exchangeForInstallationToken`'s
+    scoped-token minting are unverified live** (Milestone 16), same
+    category as every real GitHub adapter call since Milestone 7 — no
+    GitHub App is configured here, so `MockGitHubService` and the local
+    git remote stand-in are what actually run.
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a
 second OAuth/App-auth flow and a public webhook endpoint; Milestone 11 added
 `meeting.upload` to the `QA` role; Milestone 12 fixed a real CSRF hole in
 the existing Jira/GitHub OAuth flows; Milestone 13 added `agent.read`/
-`agent.manage`, Milestone 14 added `goal.read`/`goal.manage`, and Milestone
-15 added a new public route (`POST /api/workers/agent-jobs`) to the
-permission/attack surface — all required human approval before merge
-(AGENT_PROTOCOL.md, architecture §68), and all were given this session.
-Milestone 12's security work overall is itself the security gate the
-milestone file describes, and should get a final human look before being
-treated as fully closed out.
+`agent.manage`, Milestone 14 added `goal.read`/`goal.manage`, Milestone 15
+added a new public route (`POST /api/workers/agent-jobs`) to the
+permission/attack surface, and Milestone 16 gave `GitHubService` its first
+real write capability (`createPullRequest`) plus real credential minting
+(`exchangeForInstallationToken` scoping, `revokeInstallationToken`) — all
+required human approval before merge (AGENT_PROTOCOL.md, architecture
+§68), and all were given this session. Milestone 12's security work
+overall is itself the security gate the milestone file describes, and
+should get a final human look before being treated as fully closed out.

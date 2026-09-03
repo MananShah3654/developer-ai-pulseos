@@ -4,6 +4,7 @@ import { exchangeForInstallationToken } from './app-auth';
 import type {
   CheckRun,
   CheckStatus,
+  CreatePullRequestInput,
   GitHubPullRequestState,
   GitHubRepositoryInfo,
   GitHubService,
@@ -101,15 +102,21 @@ export class GitHubAppService implements GitHubService {
     return installationToken.token;
   }
 
-  private async request(path: string): Promise<unknown> {
+  private async request(
+    path: string,
+    init?: { method?: string; body?: unknown },
+  ): Promise<unknown> {
     const token = await this.accessToken();
 
     const response = await fetch(`${API_BASE}${path}`, {
+      method: init?.method ?? 'GET',
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
+        ...(init?.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
+      ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     });
 
     if (response.status === 404) {
@@ -194,5 +201,19 @@ export class GitHubAppService implements GitHubService {
       conclusion: check.conclusion,
       url: check.html_url,
     }));
+  }
+
+  async createPullRequest(input: CreatePullRequestInput): Promise<PullRequest> {
+    const raw = (await this.request(`/repos/${input.repositoryId}/pulls`, {
+      method: 'POST',
+      body: {
+        title: input.title,
+        body: input.body,
+        head: input.headBranch,
+        base: input.baseBranch,
+      },
+    })) as ApiPullRequest;
+
+    return toPullRequest(raw);
   }
 }

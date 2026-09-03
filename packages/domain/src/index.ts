@@ -10,6 +10,7 @@ export * from './agent-job';
 export * from './agent-run';
 export * from './approval';
 export * from './audit-log';
+export * from './coding-run';
 export * from './delivery-signals';
 export * from './document';
 export * from './duplicate-detection';

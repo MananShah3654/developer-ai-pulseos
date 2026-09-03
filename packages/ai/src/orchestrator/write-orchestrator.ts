@@ -430,6 +430,23 @@ export async function executeApproval(
         const job = await resumeAgentJobForContext(deps, ctx, payload.jobId);
         return { jobId: job.id, status: job.status };
       }
+      case 'code.proposePullRequest': {
+        // §77: the Developer Agent's coding run already provisioned,
+        // applied, validated, committed, and pushed the branch before
+        // ever requesting this approval (see
+        // `coding-run-executor.ts` — a real repository write, just not
+        // the *visible*, reviewable one) — approving here resumes the
+        // waiting job, which opens the actual pull request. Same
+        // resume-via-Approval shape as `agentJob.completeTask` above.
+        const payload = approval.payload as { jobId?: unknown };
+        if (typeof payload.jobId !== 'string') {
+          throw validationError('code.proposePullRequest approval payload is missing jobId', {
+            code: 'coding_run.approval_payload_invalid',
+          });
+        }
+        const job = await resumeAgentJobForContext(deps, ctx, payload.jobId);
+        return { jobId: job.id, status: job.status };
+      }
       default:
         return executeJiraAction(
           deps,

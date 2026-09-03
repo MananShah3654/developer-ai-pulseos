@@ -3,7 +3,7 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete, Milestones 12-15 in
+> **Current state: Milestones 0–11 complete, Milestones 12-16 in
 > progress.** Sign up, create an org, create projects and work
 > items, move them through a server-enforced workflow. Owner/Manager get a
 > Command Center with deterministic risk, real GitHub delivery signals,
@@ -58,8 +58,17 @@ documents, Jira, GitHub and QA into one role-aware system.
 > AI-workforce milestone with a real out-of-process dependency (a task
 > queue) this environment can't verify live — same treatment as every
 > other real adapter here: a genuine local implementation plus an
-> unverified-live Cloud Tasks one. See
-> [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
+> unverified-live Cloud Tasks one. Milestone 16 (Coding Agent Execution)
+> puts a Developer Agent behind that runtime: given an approved work item,
+> it drafts a small grounded code change, provisions an isolated
+> workspace, applies and validates it with real `git`/`npm` subprocesses
+> (a strict command allowlist, a stripped environment, secret redaction —
+> real process-level isolation, though not the container/VM sandbox a
+> production deployment would add), pushes a real branch, and — only
+> after a human approves — opens the pull request. Merging and deployment
+> stay outside the Action Policy Engine's allowed set, unchanged since
+> Milestone 5. See [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the
+> complete list.
 
 ## What we set out to achieve
 
@@ -157,7 +166,7 @@ risk explained from real signals.
 | [13 — AI Workforce Foundation](docs/milestones/milestone-13-ai-workforce-foundation.md)       | Governed AgentDefinition/SkillDefinition, lifecycle | 🚧 In progress |
 | [14 — AI COO Goal Planning](docs/milestones/milestone-14-ai-coo-lanning-delegation.md)        | Goal → grounded plan → approved delegation          | 🚧 In progress |
 | [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | 🚧 In progress |
-| [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | ⬜ Not started |
+| [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | 🚧 In progress |
 | [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | ⬜ Not started |
 | [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | ⬜ Not started |
 | [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | ⬜ Not started |
@@ -503,9 +512,60 @@ Current state and carried-forward gaps are tracked in
   going through webpack's bundler, and `output: 'standalone'` still
   traces and copies its files into the runtime image.
 
+**Coding Agent Execution (Milestone 16 — in progress)**
+
+- `startCodingAssignment` (`@pulseos/ai`) — a manager assigns an `ACTIVE`
+  employee and an org-connected repository to a work item. Validates all
+  three (active employee, connected repository — never a free-text repo
+  name, so an unauthorized repository is refused by a tenant-scoped
+  lookup — no already-active run on this work item), drafts a small,
+  schema-validated `CodeChangePlan` the same honest-floor-then-
+  `generateStructured` way every orchestrator here works, and enqueues a
+  `codingAssignment.execute` job (§76) with the plan already attached —
+  generated under the real caller's permissions, specifically so the
+  executor (which runs under the durable runtime's zero-permission system
+  context) never needs to call an `authorize()`-gated function itself.
+- `LocalGitCodingRuntimeProvider` (`@pulseos/integrations-coding-runtime`)
+  — no external coding-runtime vendor is named anywhere in the
+  architecture or `.env.example` (same situation as speech-to-text,
+  Milestone 9), so this is the one real, functioning implementation: real
+  `git` subprocesses (no shell, so a commit message or file path can't be
+  interpreted as a second command), a strict command allowlist (`git`;
+  `npm` restricted to `ci`/`install`/`run`/`test` — deliberately no raw
+  `node`, which would be an unrestricted escape hatch), a stripped child
+  environment (no API keys or secrets reach it, not merely unused ones),
+  a wall-clock timeout, and output redaction for known credentials plus
+  generic secret-shaped patterns. Real process-level isolation — not the
+  container/VM sandbox a production deployment would add (no Docker
+  available here), documented as a real limitation, not assumed away.
+- Credentials: a GitHub App installation token minted per-run, scoped
+  down via GitHub's own `repositories`/`permissions` fields to exactly
+  one repository and two permissions, embedded in the clone URL,
+  redacted from every captured output, and explicitly revoked once the
+  workspace tears down. Unverified live (no GitHub App configured here);
+  the local git remote stand-in is what actually runs, minting nothing.
+- The executor does provisioning, file changes, a pre-write secret scan,
+  validation (`npm test` if the repo has one), diff, commit, and push all
+  in one pass — never resumed mid-workspace, since a crashed attempt's
+  temp directory isn't something a different worker can pick back up.
+  Pushing the branch isn't approval-gated (isolated, reversible, nobody
+  sees it yet); **opening the pull request is** — the milestone's own
+  "require human review for pull requests." The resumed half is a single
+  lightweight `createPullRequest` REST call through the same generic
+  `Approval` decision path (`agentJob.completeTask`'s `code.
+  proposePullRequest` sibling) every other action type here already uses.
+  `production.mergePullRequest` has been `FORBIDDEN` since Milestone 5 —
+  nothing in this stack ever grew a method policy would refuse anyway.
+- Tested against the exit criteria directly: the full assignment →
+  workspace → branch → change → validation → approval → PR-proposal
+  scenario against a real local git remote, plus the required negative
+  tests (unauthorized repository, duplicate active assignment, permission
+  boundary, prohibited command, disallowed npm subcommand, timeout,
+  duplicate PR creation, secret redaction) — 31 new tests.
+
 ### Verified by tests
 
-358 passing tests (10 skip without the Firestore emulator), including three
+389 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):
