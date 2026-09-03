@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
     '@pulseos/domain',
     '@pulseos/shared',
   ],
+
+  // google-gax (which @google-cloud/tasks is built on) resolves its proto
+  // files with requires webpack can't statically analyze ("Cannot find
+  // module as expression is too dynamic"). Leaving it as a real Node
+  // `require` at runtime — which resolves fine — instead of bundling it
+  // is the standard fix; `output: 'standalone'` still traces and copies
+  // its files into the runtime image.
+  serverExternalPackages: ['@google-cloud/tasks'],
 };
 
 export default nextConfig;

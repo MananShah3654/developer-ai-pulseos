@@ -13,9 +13,11 @@ import 'server-only';
  */
 
 export * from './firestore/agent-converters';
+export * from './firestore/agent-job-converters';
 export * from './firestore/ai-converters';
 export * from './firestore/converters';
 export * from './firestore/document-converters';
+export * from './firestore/firestore-agent-job-repository';
 export * from './firestore/firestore-agent-repositories';
 export * from './firestore/firestore-ai-repositories';
 export * from './firestore/firestore-client';
@@ -31,6 +33,7 @@ export * from './firestore/goal-converters';
 export * from './firestore/integration-converters';
 export * from './firestore/meeting-converters';
 export * from './firestore/work-converters';
+export * from './in-memory/in-memory-agent-job-repository';
 export * from './in-memory/in-memory-agent-repositories';
 export * from './in-memory/in-memory-ai-repositories';
 export * from './in-memory/in-memory-document-repositories';
@@ -44,6 +47,7 @@ export * from './rate-limit/firestore-rate-limiter';
 export * from './rate-limit/in-memory-rate-limiter';
 export * from './rate-limit/rate-limiter';
 export * from './rate-limit/select-rate-limiter';
+export * from './repositories/agent-job-ports';
 export * from './repositories/agent-ports';
 export * from './repositories/ai-ports';
 export * from './repositories/document-ports';

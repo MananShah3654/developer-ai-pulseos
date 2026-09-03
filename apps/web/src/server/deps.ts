@@ -4,8 +4,10 @@ import type { ServiceDeps, WorkServiceDeps } from '@pulseos/application';
 import { systemClock, uuidIdGenerator } from '@pulseos/application';
 import { EnvSecretStore, type SecretStore } from '@pulseos/auth';
 import {
+  type AgentJobRepository,
   type AgentRepositories,
   type AiRepositories,
+  createFirestoreAgentJobRepositories,
   createFirestoreAgentRepositories,
   createFirestoreAiRepositories,
   createFirestoreDocumentRepositories,
@@ -29,7 +31,7 @@ import {
   MockTranscriptionProvider,
   type TranscriptionProvider,
 } from '@pulseos/ai';
-import { type EventPublisher, InProcessEventPublisher } from '@pulseos/events';
+import { type EventPublisher, getQueueProvider, InProcessEventPublisher, type QueueProvider } from '@pulseos/events';
 import { getObjectStorage, type ObjectStorage } from '@pulseos/storage';
 
 /**
@@ -58,12 +60,14 @@ export type AppDeps = ServiceDeps &
     meetings: MeetingRepositories;
     agents: AgentRepositories;
     goals: GoalRepositories;
+    agentJobs: AgentJobRepository;
     provider: AIModelProvider;
     transcription: TranscriptionProvider;
     secrets: SecretStore;
     events: EventPublisher;
     storage: ObjectStorage;
     rateLimiter: RateLimiter;
+    queue: QueueProvider;
   };
 
 let deps: AppDeps | undefined;
@@ -79,6 +83,7 @@ export function getServiceDeps(): AppDeps {
     meetings: createFirestoreMeetingRepositories(),
     agents: createFirestoreAgentRepositories(),
     goals: createFirestoreGoalRepositories(),
+    agentJobs: createFirestoreAgentJobRepositories().agentJobs,
     clock: systemClock,
     ids: uuidIdGenerator,
     provider: getAIModelProvider(),
@@ -89,6 +94,7 @@ export function getServiceDeps(): AppDeps {
     events: new InProcessEventPublisher(),
     storage: getObjectStorage(),
     rateLimiter: getRateLimiter(),
+    queue: getQueueProvider(),
   };
 
   return deps;

@@ -3,7 +3,7 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete, Milestones 12-14 in
+> **Current state: Milestones 0–11 complete, Milestones 12-15 in
 > progress.** Sign up, create an org, create projects and work
 > items, move them through a server-enforced workflow. Owner/Manager get a
 > Command Center with deterministic risk, real GitHub delivery signals,
@@ -48,8 +48,17 @@ documents, Jira, GitHub and QA into one role-aware system.
 > in real related work, matches tasks to `ACTIVE` employees deterministically,
 > and — only once a human approves the whole plan — creates real internal
 > `WorkItem`s; a goal can never close just because its tasks report done,
-> only once every verification criterion is explicitly satisfied. Still no
-> execution of an assignment — that starts at Milestone 15. See
+> only once every verification criterion is explicitly satisfied. Milestone
+> 15 (Durable Agent Runtime) closes that gap: an approved, AI-assigned
+> `PlannedTask` now actually runs — outside the HTTP request that approved
+> it, surviving a worker restart by construction (the runtime keeps no
+> state of its own, only what's persisted), pausing for approval and
+> resuming exactly once, retrying a transient failure with backoff, and
+> producing one audited result with no duplication. The first
+> AI-workforce milestone with a real out-of-process dependency (a task
+> queue) this environment can't verify live — same treatment as every
+> other real adapter here: a genuine local implementation plus an
+> unverified-live Cloud Tasks one. See
 > [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
 
 ## What we set out to achieve
@@ -147,7 +156,7 @@ risk explained from real signals.
 | [12 — Production Hardening](docs/milestones/milestone-12-production-hardening.md)             | Observability, cost controls, security pass         | 🚧 In progress |
 | [13 — AI Workforce Foundation](docs/milestones/milestone-13-ai-workforce-foundation.md)       | Governed AgentDefinition/SkillDefinition, lifecycle | 🚧 In progress |
 | [14 — AI COO Goal Planning](docs/milestones/milestone-14-ai-coo-lanning-delegation.md)        | Goal → grounded plan → approved delegation          | 🚧 In progress |
-| [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | ⬜ Not started |
+| [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | 🚧 In progress |
 | [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | ⬜ Not started |
 | [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | ⬜ Not started |
 | [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | ⬜ Not started |
@@ -432,9 +441,71 @@ Current state and carried-forward gaps are tracked in
   linked `WorkItem`s → refused-until-satisfied verification → completion,
   plus re-planning, tenant isolation, and permission-boundary cases.
 
+**Durable Agent Runtime (Milestone 15 — in progress)**
+
+- `AgentJob` — persisted, resumable execution outside an HTTP request.
+  Three real collections became one: `ToolInvocation` is folded into
+  `agentRunId` (whatever an executor does already produces its own
+  `AgentRun` with full step detail — no need to duplicate it), and
+  `DeadLetterRecord` is just a terminal `AgentJob` status
+  (`DEAD_LETTERED`), the same "don't multiply collections for what's
+  already one entity's lifecycle" reasoning Milestone 14 used for
+  `PlannedTask`/`TaskDependency`.
+- `QueueProvider` (`@pulseos/events`) — `CloudTasksQueueProvider` (real
+  code, unverified live, no GCP credentials here — the same caveat every
+  real adapter since Milestone 6 carries) and `InProcessQueueProvider`,
+  what actually runs: enqueue just persists the job; the runtime
+  discovers eligible jobs by querying the repository directly.
+- `AgentJobRuntime` (`workers/event-processing`, finally real — a
+  Milestone 0 stub until now) holds **no state of its own**. Every fact
+  it needs — who holds a lease, how many attempts have run, which
+  checkpoint it reached — lives in the persisted `AgentJob`. That's not
+  a design nicety: it's what makes "survives a worker restart" true by
+  construction rather than by luck, verified by a test that leases a job,
+  discards the runtime instance entirely, builds a fresh one against the
+  same repository, and confirms it reclaims the orphaned lease and
+  finishes correctly.
+- `runWorkerOnce` — leases, runs the registered executor, and on the
+  result: succeeds, pauses `WAITING_APPROVAL` (never touched again until
+  explicitly resumed — a duplicate resume is a no-op), or fails with
+  exponential backoff up to `maxAttempts` before dead-lettering
+  permanently.
+- The one shipped executor, `plannedTask.execute`, demonstrates the
+  runtime against Milestone 14's own leftover — an approved `PlannedTask`
+  that had never actually run. No new external system was invented to
+  demonstrate against: it moves the linked `WorkItem` through the real
+  `BACKLOG → TODO → IN_PROGRESS` chain, requests a real `Approval` when
+  the assigned skill needs one, and — once approved — moves it to
+  `IN_REVIEW` (never `DONE` on its own: an AI-completed task claiming
+  done without human review would skip exactly the oversight §22 and
+  Milestone 11's QA workspace both exist for) and writes one real,
+  correlated `AuditLogEntry`.
+- Resuming a waiting job reuses the *existing* `Approval` decision path
+  (`write-orchestrator.ts`'s dispatch, one more case alongside Jira/
+  document/meeting/QA) rather than a new endpoint — a human approves an
+  `agentJob.completeTask` approval exactly the way they approve any other
+  action here.
+- A real, request-count daily budget check (`AgentDefinition.budget.
+  maxRequestsPerDay`) runs before every lease — deliberately not
+  cost-based yet, since that depends on the still-open `generateStructured`
+  token-usage gap (§54/Milestone 12).
+- Tested against the exit criteria directly: enqueue-then-separately-
+  execute, worker-restart survival via lease reclaim, approval pause and
+  exactly-once resume, transient-failure retry with backoff, permanent
+  dead-lettering, and idempotent enqueue — 20 new tests.
+- Full verification caught a real build bug, not just a code one:
+  `next build` failed the first time with "Cannot find module as
+  expression is too dynamic" — google-gax (`@google-cloud/tasks`'s
+  underlying library) resolves its proto files with requires webpack
+  can't statically analyze. Fixed with `serverExternalPackages:
+  ['@google-cloud/tasks']` in `apps/web/next.config.ts`, the standard
+  fix: the import stays a real Node `require` at runtime instead of
+  going through webpack's bundler, and `output: 'standalone'` still
+  traces and copies its files into the runtime image.
+
 ### Verified by tests
 
-338 passing tests (10 skip without the Firestore emulator), including three
+358 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):

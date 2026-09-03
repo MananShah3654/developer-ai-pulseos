@@ -18,6 +18,7 @@ import {
   createInMemoryIntegrationRepositories,
   createInMemoryMeetingRepositories,
   createInMemoryWorkRepositories,
+  InMemoryAgentJobRepository,
 } from '@pulseos/database';
 import {
   connectIntegration,
@@ -77,6 +78,7 @@ describe('Core scenario (Milestone 9 exit condition)', () => {
   let clock: ReturnType<typeof fixedClock>;
   let ids: ReturnType<typeof sequentialIdGenerator>;
   let jira: MockJiraService;
+  let agentJobs: InMemoryAgentJobRepository;
 
   let ownerCtx: TenantContext;
   let developerCtx: TenantContext;
@@ -91,6 +93,7 @@ describe('Core scenario (Milestone 9 exit condition)', () => {
     clock = fixedClock(NOW);
     ids = sequentialIdGenerator();
     jira = new MockJiraService('DEMO');
+    agentJobs = new InMemoryAgentJobRepository();
 
     ownerCtx = ctxFor(['OWNER']);
     developerCtx = ctxFor(['DEVELOPER'], 'org_a', 'user_dev');
@@ -169,7 +172,7 @@ describe('Core scenario (Milestone 9 exit condition)', () => {
 
     // 3. Manager approves — creates a real, CRITICAL, due-today WorkItem.
     const decided = await decideApproval(
-      { work, clock, ids, ai, integrations, jira },
+      { work, clock, ids, ai, integrations, jira, agentJobs },
       ownerCtx,
       bugApproval!.id,
       'APPROVE',
@@ -196,7 +199,7 @@ describe('Core scenario (Milestone 9 exit condition)', () => {
 
     // 5. Manager proposes and approves a matching Jira issue.
     const jiraProposal = await proposeJiraAction(
-      { work, clock, ids, ai, integrations, jira },
+      { work, clock, ids, ai, integrations, jira, agentJobs },
       ownerCtx,
       {
         projectId,
@@ -210,7 +213,7 @@ describe('Core scenario (Milestone 9 exit condition)', () => {
       },
     );
     const jiraDecided = await decideApproval(
-      { work, clock, ids, ai, integrations, jira },
+      { work, clock, ids, ai, integrations, jira, agentJobs },
       ownerCtx,
       jiraProposal.approval.id,
       'APPROVE',

@@ -10,6 +10,7 @@ import {
   createInMemoryAiRepositories,
   createInMemoryIntegrationRepositories,
   createInMemoryWorkRepositories,
+  InMemoryAgentJobRepository,
 } from '@pulseos/database';
 import type { Role, TenantContext } from '@pulseos/domain';
 import { MockJiraService } from '@pulseos/integrations-jira';
@@ -43,6 +44,7 @@ describe('proposeBugFromQaReport / suggestTestScenarios (Milestone 11)', () => {
       work: createInMemoryWorkRepositories(),
       ai: createInMemoryAiRepositories(),
       integrations: createInMemoryIntegrationRepositories(),
+      agentJobs: new InMemoryAgentJobRepository(),
       clock: fixedClock(NOW),
       ids: sequentialIdGenerator(),
       jira: new MockJiraService('DEMO'),

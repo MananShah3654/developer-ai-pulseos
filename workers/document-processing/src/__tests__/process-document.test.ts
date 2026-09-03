@@ -12,6 +12,7 @@ import {
   createInMemoryDocumentRepositories,
   createInMemoryIntegrationRepositories,
   createInMemoryWorkRepositories,
+  InMemoryAgentJobRepository,
 } from '@pulseos/database';
 import type { Role, TenantContext } from '@pulseos/domain';
 import { InProcessEventPublisher } from '@pulseos/events';
@@ -155,9 +156,10 @@ describe('processDocument (Milestone 8)', () => {
         ids: deps.ids,
         ai: deps.ai,
         // Unused for a work.createFromDocument approval, but WriteOrchestratorDeps
-        // requires both — a real (if idle) in-memory instance, not a cast.
+        // requires both — real (if idle) in-memory instances, not a cast.
         integrations: createInMemoryIntegrationRepositories(),
         jira: new MockJiraService(),
+        agentJobs: new InMemoryAgentJobRepository(),
       },
       ownerCtx,
       result.approvals[0]!.id,

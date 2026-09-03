@@ -10,6 +10,7 @@ import {
   createInMemoryAiRepositories,
   createInMemoryIntegrationRepositories,
   createInMemoryWorkRepositories,
+  InMemoryAgentJobRepository,
 } from '@pulseos/database';
 import {
   connectIntegration,
@@ -43,6 +44,7 @@ describe('proposeJiraAction / decideApproval / executeApproval (Milestone 6)', (
       work: createInMemoryWorkRepositories(),
       ai: createInMemoryAiRepositories(),
       integrations: createInMemoryIntegrationRepositories(),
+      agentJobs: new InMemoryAgentJobRepository(),
       clock: fixedClock(NOW),
       ids: sequentialIdGenerator(),
       jira: new MockJiraService('DEMO'),

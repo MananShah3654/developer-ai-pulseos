@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  InMemoryAgentJobRepository,
   createInMemoryGoalRepositories,
   createInMemoryWorkRepositories,
 } from '@pulseos/database';
@@ -30,6 +31,7 @@ describe('goal-service (Milestone 14)', () => {
     deps = {
       goals: createInMemoryGoalRepositories(),
       work: createInMemoryWorkRepositories(),
+      agentJobs: new InMemoryAgentJobRepository(),
       clock: fixedClock(NOW),
       ids: sequentialIdGenerator(),
     };

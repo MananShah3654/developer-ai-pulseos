@@ -1,5 +1,5 @@
 import { authorize } from '@pulseos/auth';
-import type { GoalRepositories, WorkRepositories } from '@pulseos/database';
+import type { AgentJobRepository, GoalRepositories, WorkRepositories } from '@pulseos/database';
 import {
   closeGoal as closeGoalDomain,
   createEscalation,
@@ -23,6 +23,7 @@ import { addExternalLink, type VerificationCriterion } from '@pulseos/domain';
 import { conflictError, notFoundError } from '@pulseos/shared';
 
 import type { Clock, IdGenerator } from '../ports';
+import { enqueueAgentJobForContext } from './agent-job-service';
 
 /**
  * Goal planning and delegation (§75, Milestone 14) — the non-AI half:
@@ -35,6 +36,7 @@ import type { Clock, IdGenerator } from '../ports';
 export interface GoalServiceDeps {
   readonly goals: GoalRepositories;
   readonly work: WorkRepositories;
+  readonly agentJobs: AgentJobRepository;
   readonly clock: Clock;
   readonly ids: IdGenerator;
 }
@@ -174,6 +176,25 @@ export async function decideTaskPlanForContext(
     await deps.work.workItems.create(ctx, linked);
 
     decided = linkPlannedTaskToWorkItem(decided, task.id, linked.id, now);
+
+    // Milestone 14's own leftover, per §75/§76: an approved task assigned
+    // to an AI employee has never actually run. Enqueueing it here — once,
+    // idempotency-keyed to this exact task — is the connective tissue
+    // between plan approval and Milestone 15's durable runtime actually
+    // executing it. A task with no AI assignment is left for a human, the
+    // same as any other unassigned WorkItem.
+    if (task.assignedAgentDefinitionId !== null) {
+      await enqueueAgentJobForContext(deps, ctx, {
+        jobType: 'plannedTask.execute',
+        payload: {
+          taskPlanId: decided.id,
+          plannedTaskId: task.id,
+          agentDefinitionId: task.assignedAgentDefinitionId,
+        },
+        idempotencyKey: `plannedTask:${task.id}`,
+        correlationId: goal.id,
+      });
+    }
   }
 
   decided = await deps.goals.taskPlans.update(ctx, decided);

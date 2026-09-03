@@ -4,18 +4,20 @@
 
 Milestone 12 — Production Hardening (in progress), Milestone 13 — AI
 Workforce Foundation (in progress), Milestone 14 — AI COO Goal Planning
-and Delegation (in progress) — the 13-20 AI workforce arc is being worked
-through continuously, one milestone at a time, per explicit user
-instruction not to pause between them.
+and Delegation (in progress), Milestone 15 — Durable Agent Runtime (in
+progress) — the 13-20 AI workforce arc is being worked through
+continuously, one milestone at a time, per explicit user instruction not
+to pause between them.
 
 ## Goal
 
-All three in progress. See `docs/milestones/milestone-12-production-hardening.md`,
-`milestone-13-ai-workforce-foundation.md`, and
-`milestone-14-ai-coo-lanning-delegation.md`. Milestones 13-20 are a second
+All four in progress. See `docs/milestones/milestone-12-production-hardening.md`,
+`milestone-13-ai-workforce-foundation.md`,
+`milestone-14-ai-coo-lanning-delegation.md`, and
+`milestone-15-durable-agent-runtime.md`. Milestones 13-20 are a second
 arc layered on top of the 0-12 MVP — see the milestone table in
 `README.md` for the full list and dependency order. Built one at a time
-(architecture §73); 15-20 remain.
+(architecture §73); 16-20 remain.
 
 ## Already Done
 
@@ -361,24 +363,121 @@ Not yet done for Milestone 14:
   §75, which is what provides the event-driven infrastructure a trigger
   needs.
 
+Milestone 15 — Durable Agent Runtime, work done this session:
+
+- Architecture design added first (§76, appended after §75). Documents
+  the entity-folding decision (`ToolInvocation` folded into
+  `agentRunId`, `DeadLetterRecord` folded into a terminal `AgentJob`
+  status — 1 real collection instead of the milestone's literal list),
+  the queue abstraction, leasing/retry/checkpoint/dead-letter mechanics,
+  the `plannedTask.execute` executor's `IN_REVIEW`-not-`DONE` decision,
+  budgets, and what is explicitly not done.
+- `AgentJob` domain entity (`packages/domain/src/agent-job.ts`) — status
+  machine `QUEUED → LEASED → RUNNING → (SUCCEEDED | WAITING_APPROVAL |
+  retry-with-backoff back to QUEUED | DEAD_LETTERED | CANCELLED)`,
+  `Checkpoint`/`RunAttempt` embedded arrays, exponential backoff
+  (`BASE_BACKOFF_MS=30000`), lease-expiry detection.
+- Repositories (`agent-job-ports.ts`, in-memory + Firestore) — one new
+  `@precontext` case documented: `listEligibleForLease` scans across
+  organizations because a worker polls before any tenant context exists,
+  the same justified exception already documented for a couple of other
+  lookups.
+- Queue abstraction (`packages/events`) — `QueueProvider` port,
+  `CloudTasksQueueProvider` (real, unverified live — no GCP credentials
+  here, same caveat as every real adapter since Milestone 6) and
+  `InProcessQueueProvider` (runs here; correct only within one process,
+  documented as such), selected by env-var presence like every other
+  adapter pair.
+- `AgentJobRuntime` (`workers/event-processing/src/agent-job-runtime.ts`)
+  — deliberately holds **no in-memory state**; `runWorkerOnce` re-derives
+  everything (lease ownership, attempt count, checkpoints) from the
+  persisted `AgentJob` on every call, which is what makes "survives a
+  worker restart" true by construction, not by luck. Proven by a test
+  that crashes mid-run (job left `RUNNING` with an expired lease) and
+  confirms a second worker reclaims and completes it with a fresh
+  attempt, `leaseOwner` correctly `null` once the job reaches
+  `WAITING_APPROVAL` (a paused job holds no active lease).
+- `plannedTask.execute` executor
+  (`workers/event-processing/src/planned-task-executor.ts`) — drives a
+  `WorkItem` through its real, server-enforced transition table
+  (`BACKLOG → TODO → IN_PROGRESS → IN_REVIEW`, not `DONE` — an
+  AI-completed task claiming `DONE` without human review would bypass
+  the oversight §22 and Milestone 11's QA workspace exist for; both
+  illegal-transition bugs were caught by tests, not inspection).
+- Wiring: `goal-service.ts`'s `decideTaskPlanForContext` now enqueues an
+  `AgentJob` (idempotency key `plannedTask:${task.id}`) for every task
+  with an assigned employee, closing the M14→M15 gap. A paused job
+  resumes through the *existing* Approval path — a new
+  `agentJob.completeTask` action type
+  (`REQUIRES_APPROVAL` in `action-policy.ts`) dispatched from
+  `write-orchestrator.ts`'s `executeApproval`, rather than a parallel
+  resume mechanism — so a human always approves before a waiting job
+  continues, same pattern as every other write in this codebase.
+  `enqueueAgentJobForContext`/`resumeAgentJobForContext` live in
+  `packages/application` (not the worker package) specifically so
+  `packages/ai` can call resume without an illegal dependency on
+  `workers/event-processing`.
+- `POST /api/workers/agent-jobs` — the Cloud Tasks push target;
+  shared-secret bearer auth via `timingSafeEqual` (a real, simpler
+  alternative to full OIDC audience/issuer verification — documented
+  limitation, not a silent gap, in both the route's own comment and
+  gap #12 below).
+- **Build fix, found by this session's own verification, not by the
+  milestone spec**: `next build` failed with "Cannot find module as
+  expression is too dynamic" the first time it ran against the new
+  `@google-cloud/tasks` import — google-gax (which the client library is
+  built on) resolves its proto files with requires webpack can't
+  statically analyze. Fixed with `serverExternalPackages:
+  ['@google-cloud/tasks']` in `apps/web/next.config.ts` — the standard
+  fix for `@google-cloud/*` client libraries under Next.js: it leaves
+  the import as a real Node `require` at runtime (which resolves fine)
+  instead of asking webpack to bundle it; `output: 'standalone'` still
+  traces and copies the package's files into the runtime image.
+- Tests: `agent-job.test.ts` (15 — status machine, lease expiry,
+  backoff, dead-lettering, checkpoints), `agent-job-runtime.test.ts`
+  (5 — lease/execute/succeed, retry-with-backoff, dead-letter after max
+  attempts, wait-for-approval, the worker-restart survival scenario).
+  358 tests passing total (up from 338).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass (verified after
+  the `next.config.ts` fix above — the first build attempt failed, the
+  rebuild succeeded).
+
+Not yet done for Milestone 15:
+
+- Not clicked through in a signed-in browser session (same pre-existing
+  Java/emulator gap, gap #2 below) — nor has the Cloud Tasks path been
+  exercised against a real queue (no GCP credentials, same gap as every
+  real adapter since Milestone 6); only `InProcessQueueProvider` has
+  actually run.
+- No dedicated route-level tenant-isolation suite for the new
+  `/api/org/[slug]/agent-jobs` route (same gap noted for Milestones
+  13/14).
+- No worker-fleet-level UI beyond the minimal `GET
+  /api/org/[slug]/agent-jobs` listing route — a real jobs dashboard is
+  Milestone 19's scope, not this one's.
+- The webhook's shared-secret auth (vs. full Cloud Tasks OIDC
+  verification) is a deliberate, documented simplification, not a
+  planned follow-up within this arc — see gap #12.
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
   authorization; nothing in this session attempted it.
-- Execution/autonomy for `AgentDefinition`/assigned `PlannedTask`s
-  (Milestone 15+) — Milestones 13/14 are definitions and planning only.
+- Coding-agent sandbox execution and PR delivery (Milestone 16+) —
+  Milestone 15 only runs the `plannedTask.execute` executor; it does not
+  write or push code.
 
 ## Next
 
-Milestone 15 — Durable Agent Runtime: the queue/worker execution layer
-that actually runs an assigned `PlannedTask`, with checkpoints, retries,
-and approval-wait/resume — the first milestone with real infrastructure
-dependencies (Cloud Tasks/Pub/Sub) this environment cannot verify live
-(no GCP credentials, same gap as every external adapter since Milestone
-6). Being worked immediately, per explicit instruction not to pause
-between milestones. Separately, still open: Milestone 12's full §58 E2E/
-CI-automation confirmation and `generateStructured` token gap; a
-route-level tenant-isolation suite for Milestones 13/14.
+Milestone 16 — Coding Agent Execution and Pull Request Delivery: the
+sandboxed coding agent that Milestone 15's runtime is designed to host —
+the first milestone likely to need a real code-execution sandbox this
+environment cannot provide live (no container/VM sandbox available
+here; same class of gap as Cloud Tasks). Being worked immediately, per
+explicit instruction not to pause between milestones. Separately, still
+open: Milestone 12's full §58 E2E/CI-automation confirmation and
+`generateStructured` token gap; a route-level tenant-isolation suite for
+Milestones 13/14/15.
 
 ---
 
@@ -450,14 +549,28 @@ These are real and should be closed before any deployment:
     create a duplicate `DocumentExtraction`/proposal set. Lower risk today
     — nothing auto-retries this call, unlike the deliveryId-keyed GitHub
     webhook — but real if this ever moves to an at-least-once worker queue.
+12. **The Cloud Tasks worker webhook uses shared-secret bearer auth, not
+    full OIDC verification** (Milestone 15, `POST
+    /api/workers/agent-jobs`). A real, simpler alternative — checked with
+    `timingSafeEqual`, documented in the route's own comment — but it
+    does not verify the request actually came from Cloud Tasks the way
+    validating the signed OIDC token's audience/issuer would. Acceptable
+    given `CloudTasksQueueProvider` itself is unverified live (no GCP
+    credentials here); worth revisiting before a real deployment.
+13. **`CloudTasksQueueProvider` is unverified live**, same category as
+    every other real adapter (gap #5) — `InProcessQueueProvider` is what
+    actually runs here, and only within a single process (a restart
+    loses anything still `QUEUED` there; the durable-runtime guarantees
+    Milestone 15 built are only as real as the queue behind them).
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a
 second OAuth/App-auth flow and a public webhook endpoint; Milestone 11 added
 `meeting.upload` to the `QA` role; Milestone 12 fixed a real CSRF hole in
 the existing Jira/GitHub OAuth flows; Milestone 13 added `agent.read`/
-`agent.manage` and Milestone 14 added `goal.read`/`goal.manage` to the
-permission matrix — all required human approval before merge
+`agent.manage`, Milestone 14 added `goal.read`/`goal.manage`, and Milestone
+15 added a new public route (`POST /api/workers/agent-jobs`) to the
+permission/attack surface — all required human approval before merge
 (AGENT_PROTOCOL.md, architecture §68), and all were given this session.
 Milestone 12's security work overall is itself the security gate the
 milestone file describes, and should get a final human look before being

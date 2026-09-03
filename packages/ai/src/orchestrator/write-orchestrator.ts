@@ -1,7 +1,7 @@
-import { listWorkItems } from '@pulseos/application';
+import { listWorkItems, resumeAgentJobForContext } from '@pulseos/application';
 import type { WorkServiceDeps } from '@pulseos/application';
 import { authorize } from '@pulseos/auth';
-import type { AiRepositories, IntegrationRepositories } from '@pulseos/database';
+import type { AgentJobRepository, AiRepositories, IntegrationRepositories } from '@pulseos/database';
 import {
   addExternalLink,
   type AgentRun,
@@ -23,7 +23,7 @@ import {
   type TenantContext,
 } from '@pulseos/domain';
 import type { JiraCreateIssueInput, JiraIssueType, JiraService } from '@pulseos/integrations-jira';
-import { AppError, conflictError, notFoundError } from '@pulseos/shared';
+import { AppError, conflictError, notFoundError, validationError } from '@pulseos/shared';
 import { z } from 'zod';
 
 import {
@@ -50,6 +50,7 @@ export interface WriteOrchestratorDeps extends WorkServiceDeps {
   readonly ai: AiRepositories;
   readonly integrations: IntegrationRepositories;
   readonly jira: JiraService;
+  readonly agentJobs: AgentJobRepository;
 }
 
 const UpdateIssuePayload = z.object({
@@ -412,6 +413,23 @@ export async function executeApproval(
           QaBugReportPayloadSchema.parse(approval.payload),
           now,
         );
+      case 'agentJob.completeTask': {
+        // §76: resumes the durable runtime's WAITING_APPROVAL job — the
+        // same "approving executes immediately" contract every other
+        // action type here already has, just resuming a job instead of
+        // calling an external API directly. resumeAgentJobForContext is a
+        // no-op if the job isn't actually WAITING_APPROVAL, so a retried
+        // execution (this function's own idempotency guard already
+        // prevents that, but defense in depth) cannot resume it twice.
+        const payload = approval.payload as { jobId?: unknown };
+        if (typeof payload.jobId !== 'string') {
+          throw validationError('agentJob.completeTask approval payload is missing jobId', {
+            code: 'agent_job.approval_payload_invalid',
+          });
+        }
+        const job = await resumeAgentJobForContext(deps, ctx, payload.jobId);
+        return { jobId: job.id, status: job.status };
+      }
       default:
         return executeJiraAction(
           deps,

@@ -121,3 +121,8 @@ export const GOAL_COLLECTIONS = {
   taskPlans: 'taskPlans',
   escalations: 'escalations',
 } as const;
+
+/** Durable agent-job runtime collection (§76, Milestone 15). */
+export const AGENT_JOB_COLLECTIONS = {
+  agentJobs: 'agentJobs',
+} as const;

@@ -1,0 +1,154 @@
+import type { Clock, IdGenerator } from '@pulseos/application';
+import type { AgentJobRepository, AgentRepositories, GoalRepositories } from '@pulseos/database';
+import type { AiRepositories } from '@pulseos/database';
+import type { WorkRepositories } from '@pulseos/database';
+import {
+  type AgentJob,
+  failAgentJobAttempt,
+  isEligibleToLease,
+  leaseAgentJob,
+  recordAgentJobCheckpoint,
+  succeedAgentJob,
+  type TenantContext,
+  waitAgentJobForApproval,
+} from '@pulseos/domain';
+import { AppError } from '@pulseos/shared';
+
+/**
+ * `enqueueAgentJobForContext`/`resumeAgentJobForContext`/
+ * `cancelAgentJobForContext` live in `@pulseos/application`
+ * (`agent-job-service.ts`), not here — `@pulseos/ai`'s
+ * `write-orchestrator.ts` needs to resume a waiting job from the generic
+ * `Approval` decision path, and it already depends on
+ * `@pulseos/application`, never on this worker package. This module only
+ * owns the leasing/retry/execution loop.
+ */
+
+/**
+ * The durable agent-job runtime (§76, Milestone 15). Holds no state of its
+ * own — every fact it needs lives in the persisted `AgentJob`, which is
+ * what makes "survives a worker restart" true by construction: a fresh
+ * `AgentJobRuntimeDeps` pointed at the same repository picks up exactly
+ * where a crashed one left off, including reclaiming an orphaned lease.
+ */
+export interface AgentJobRuntimeDeps {
+  readonly agentJobs: AgentJobRepository;
+  readonly agents: AgentRepositories;
+  readonly goals: GoalRepositories;
+  readonly work: WorkRepositories;
+  readonly ai: AiRepositories;
+  readonly clock: Clock;
+  readonly ids: IdGenerator;
+}
+
+export type ExecutorOutcome =
+  | { readonly kind: 'SUCCEEDED'; readonly result: unknown }
+  | { readonly kind: 'WAITING_APPROVAL'; readonly approvalId: string }
+  | { readonly kind: 'FAILED'; readonly errorMessage: string; readonly retryable: boolean };
+
+export interface AgentJobExecutorContext {
+  readonly job: AgentJob;
+  readonly ctx: TenantContext;
+  /** Persists a durable checkpoint immediately — a crash right after this call still has it saved. */
+  checkpoint(label: string, data: Record<string, unknown>, opts?: { agentRunId?: string }): Promise<void>;
+}
+
+export type AgentJobExecutor = (
+  deps: AgentJobRuntimeDeps,
+  execCtx: AgentJobExecutorContext,
+) => Promise<ExecutorOutcome>;
+
+/**
+ * No real user initiated this run — a job only ever exists because an
+ * already-authorized action enqueued it (e.g. `decideTaskPlanForContext`,
+ * which required `goal.manage` + `work.create`). Empty `roles` is
+ * deliberate: this identity can satisfy tenant-ownership checks
+ * (`assertTenantOwned`, scoped to the job's own `organizationId`) but can
+ * never pass an `authorize()` permission check — if an executor
+ * accidentally routed through an authorize()-gated service function, it
+ * fails closed rather than silently running with elevated privilege.
+ */
+export function systemContextForJob(job: AgentJob): TenantContext {
+  return { userId: 'system', organizationId: job.organizationId, membershipId: 'system', roles: [] };
+}
+
+const LEASE_DURATION_MS = 5 * 60 * 1000;
+
+/** Counts this AgentDefinition's jobs created in the last 24h against its daily budget (§74/§76) — real, deterministic, request-count only (cost-based tracking depends on the still-open token-usage gap, §54/Milestone 12). */
+async function isWithinDailyBudget(
+  deps: AgentJobRuntimeDeps,
+  ctx: TenantContext,
+  agentDefinitionId: string,
+  now: Date,
+): Promise<boolean> {
+  const definition = await deps.agents.agentDefinitions.findById(ctx, agentDefinitionId);
+  const limit = definition?.budget.maxRequestsPerDay;
+  if (limit === null || limit === undefined) return true;
+
+  const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const allJobs = await deps.agentJobs.listByOrganization(ctx);
+  const recentCount = allJobs.filter(
+    (job) => job.payload['agentDefinitionId'] === agentDefinitionId && job.createdAt.getTime() >= dayAgo.getTime(),
+  ).length;
+
+  return recentCount < limit;
+}
+
+/**
+ * Leases and runs at most one eligible job. Call this repeatedly (a poll
+ * loop, or once per Cloud Tasks push) — it returns `null` when nothing is
+ * eligible rather than blocking.
+ */
+export async function runWorkerOnce(
+  deps: AgentJobRuntimeDeps,
+  executors: Readonly<Record<string, AgentJobExecutor>>,
+  workerId: string,
+): Promise<AgentJob | null> {
+  const now = deps.clock.now();
+  const [candidate] = await deps.agentJobs.listEligibleForLease(now, 1);
+  if (candidate === undefined || !isEligibleToLease(candidate, now)) return null;
+
+  const ctx = systemContextForJob(candidate);
+
+  const agentDefinitionId = candidate.payload['agentDefinitionId'];
+  if (typeof agentDefinitionId === 'string' && !(await isWithinDailyBudget(deps, ctx, agentDefinitionId, now))) {
+    return null; // stays QUEUED — tried again on a future poll, once budget frees up
+  }
+
+  let current = leaseAgentJob(candidate, deps.ids.next('attempt'), workerId, LEASE_DURATION_MS, now);
+  current = await deps.agentJobs.update(ctx, current);
+
+  const executor = executors[current.jobType];
+  if (executor === undefined) {
+    current = failAgentJobAttempt(
+      current,
+      `No executor registered for job type "${current.jobType}"`,
+      false,
+      deps.clock.now(),
+    );
+    return deps.agentJobs.update(ctx, current);
+  }
+
+  const checkpoint: AgentJobExecutorContext['checkpoint'] = async (label, data, opts) => {
+    current = recordAgentJobCheckpoint(current, deps.ids.next('chk'), label, data, deps.clock.now());
+    if (opts?.agentRunId !== undefined) current = { ...current, agentRunId: opts.agentRunId };
+    current = await deps.agentJobs.update(ctx, current);
+  };
+
+  try {
+    const outcome = await executor(deps, { job: current, ctx, checkpoint });
+    const finishedAt = deps.clock.now();
+
+    if (outcome.kind === 'SUCCEEDED') {
+      current = succeedAgentJob(current, outcome.result, finishedAt);
+    } else if (outcome.kind === 'WAITING_APPROVAL') {
+      current = waitAgentJobForApproval(current, outcome.approvalId, finishedAt);
+    } else {
+      current = failAgentJobAttempt(current, outcome.errorMessage, outcome.retryable, finishedAt);
+    }
+  } catch (error) {
+    current = failAgentJobAttempt(current, AppError.from(error).message, true, deps.clock.now());
+  }
+
+  return deps.agentJobs.update(ctx, current);
+}

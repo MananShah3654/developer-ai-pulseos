@@ -21,6 +21,7 @@ import {
   createInMemoryGoalRepositories,
   createInMemoryIntegrationRepositories,
   createInMemoryWorkRepositories,
+  InMemoryAgentJobRepository,
 } from '@pulseos/database';
 import type { Role, TenantContext } from '@pulseos/domain';
 import { AppError } from '@pulseos/shared';
@@ -48,6 +49,7 @@ describe('proposeGoalPlan (Milestone 14)', () => {
     work: ReturnType<typeof createInMemoryWorkRepositories>;
     ai: ReturnType<typeof createInMemoryAiRepositories>;
     agents: ReturnType<typeof createInMemoryAgentRepositories>;
+    agentJobs: InMemoryAgentJobRepository;
     integrations: ReturnType<typeof createInMemoryIntegrationRepositories>;
     provider: MockAIModelProvider;
     clock: ReturnType<typeof fixedClock>;
@@ -62,6 +64,7 @@ describe('proposeGoalPlan (Milestone 14)', () => {
       work: createInMemoryWorkRepositories(),
       ai: createInMemoryAiRepositories(),
       agents: createInMemoryAgentRepositories(),
+      agentJobs: new InMemoryAgentJobRepository(),
       integrations: createInMemoryIntegrationRepositories(),
       provider: new MockAIModelProvider(),
       clock: fixedClock(NOW),

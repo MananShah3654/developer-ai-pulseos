@@ -3036,3 +3036,169 @@ goal.manage  — create goals, request plans, decide plans, mark criteria satisf
 Granted to `OWNER`/`MANAGER`/`PRODUCT_OWNER` (`goal.manage`) and every
 internal role (`goal.read`) — same boundary as §74's `agent.read`/
 `agent.manage`, `CLIENT` excluded for the same reason.
+
+------------------------------------------------------------------------
+
+# 76. Durable Agent Runtime
+
+Milestone 15. This is the first AI-workforce milestone with a real
+out-of-process infrastructure dependency (a task queue) that this
+environment cannot verify live — no GCP credentials, no deployed Cloud
+Run service, the same gap every real external adapter since Milestone 6
+already carries (`AnthropicProvider`, `JiraCloudService`,
+`GitHubAppService`, `GcsObjectStorage`). It gets the same treatment: a
+real, unverified-live cloud adapter (`CloudTasksQueueProvider`) plus a
+genuinely-working local one (`InProcessQueueProvider`) that actually
+leases, retries, checkpoints, and dead-letters — not a mock pretending to,
+the same distinction §0 already draws for every other adapter pair here.
+
+## Data shape — two real collections, one folded in
+
+`ToolInvocation` is not its own collection: whatever an executor actually
+does (an AI call, a Jira write) already produces its own `AgentRun` with
+full step/action detail (§18, §25) — an `AgentJob` only needs to record
+*which* `AgentRun` its work produced (`agentRunId`), not duplicate the
+steps a second time. `DeadLetterRecord` is not its own collection either —
+a dead-lettered job is still a job, just terminal (`status:
+'DEAD_LETTERED'`), so listing dead letters is `listByOrganization(ctx, {
+status: 'DEAD_LETTERED' })` against the same `AgentJob` collection, the
+same reasoning §75 already used to fold `TaskDependency`/`AgentAssignment`
+into `TaskPlan`.
+
+``` ts
+type AgentJobStatus =
+  | "QUEUED" | "LEASED" | "RUNNING" | "WAITING_APPROVAL"
+  | "SUCCEEDED" | "FAILED" | "CANCELLED" | "DEAD_LETTERED";
+
+interface Checkpoint {
+  id: string;
+  label: string; // e.g. "work-item-in-progress", "approval-requested"
+  data: Record<string, unknown>; // opaque — whatever the executor needs to resume
+  at: Date;
+}
+
+interface RunAttempt {
+  id: string;
+  attemptNumber: number;
+  startedAt: Date;
+  endedAt: Date | null;
+  outcome: "SUCCEEDED" | "FAILED" | "TIMED_OUT" | null;
+  errorMessage: string | null;
+}
+
+interface AgentJob {
+  id: string;
+  organizationId: string;
+  jobType: string; // a registered executor name, e.g. "plannedTask.execute"
+  payload: Record<string, unknown>; // opaque to the runtime, meaningful to the executor
+  /** Deduplicates a real-world action across a retried/duplicated enqueue — the same write-once idempotency guard `Approval.executedAt` already provides, generalized. */
+  idempotencyKey: string;
+  status: AgentJobStatus;
+  attempts: RunAttempt[]; // embedded
+  checkpoints: Checkpoint[]; // embedded, most recent last
+  maxAttempts: number;
+  leaseOwner: string | null;
+  leaseExpiresAt: Date | null;
+  scheduledAt: Date; // when eligible to run — supports delayed/scheduled triggers
+  correlationId: string; // ties back to the goal/assignment/AgentRun/audit chain (§18's own field, threaded through)
+  approvalId: string | null; // set while WAITING_APPROVAL
+  agentRunId: string | null; // set once the executor's own AgentRun exists
+  result: unknown | null;
+  errorMessage: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+```
+
+## Queue abstraction
+
+``` ts
+interface QueueProvider {
+  enqueue(job: AgentJob): Promise<void>;
+}
+```
+
+`CloudTasksQueueProvider` creates a Cloud Task pointing at a webhook route
+(`POST /api/workers/agent-jobs`), matching §55's "Cloud Run scale-to-zero"
+cost-control preference over an always-on worker fleet — real code,
+unverified live, same caveat as every other real adapter.
+`InProcessQueueProvider` is what actually runs here: enqueue just persists
+the job (already `QUEUED`); the runtime below does the rest by directly
+querying the repository, since there is no deployed push/pull transport to
+abstract locally.
+
+## Runtime: leasing, retries, checkpoints, dead-lettering
+
+`AgentJobRuntime` (`workers/event-processing`) holds no state of its own —
+every fact it needs (which jobs are eligible, who holds a lease, how many
+attempts have run) lives in the `AgentJob` document. This is deliberate,
+not an oversight: it is what makes "survives a worker restart" true by
+construction rather than by luck — a fresh `AgentJobRuntime` instance
+pointed at the same repository picks up exactly where an old one left off,
+including reclaiming a job whose lease expired because its owner crashed
+mid-run.
+
+`runWorkerOnce(ctx)`:
+
+1.  Finds one eligible job — `QUEUED`, or `LEASED`/`RUNNING` with an
+    expired `leaseExpiresAt` (an orphaned lease from a crashed worker).
+2.  Leases it (`leaseOwner`, `leaseExpiresAt` in the near future) and
+    marks it `RUNNING`.
+3.  Looks up the job's registered executor by `jobType` and calls it with
+    the job and its checkpoints so far.
+4.  The executor returns one of `SUCCEEDED` (with a result),
+    `WAITING_APPROVAL` (with an `approvalId` — the runtime stops touching
+    this job until something explicit calls `resumeAgentJob`),  or `FAILED`
+    (with `retryable`).
+5.  A retryable failure under `maxAttempts` is rescheduled with
+    exponential backoff (`scheduledAt` pushed forward); at `maxAttempts`,
+    or a non-retryable failure, the job becomes `DEAD_LETTERED`.
+
+`resumeAgentJob(jobId)` — called once, by the same `decideApproval`/
+`decideTaskPlan` path that already resolves every other `Approval` in this
+system — moves a `WAITING_APPROVAL` job back to `QUEUED` so the next
+`runWorkerOnce` picks it up. Because the transition out of
+`WAITING_APPROVAL` is itself a single tenant-scoped repository write, a
+duplicate resume call is a no-op, not a double-resume — the same
+`Approval.executedAt` write-once shape, generalized.
+
+## Executor: `plannedTask.execute`
+
+The one registered executor Milestone 15 ships, demonstrating the runtime
+against Milestone 14's own leftover: an approved `PlannedTask` that has
+never actually run. It moves the task's linked `WorkItem` from `BACKLOG`
+through `TODO` to `IN_PROGRESS` (checkpoint — both real transitions on the
+existing §11 table, not a shortcut around it), and — if the task's
+assigned skill requires approval — requests a real `Approval` and returns
+`WAITING_APPROVAL`; once approved, resumes and moves the `WorkItem` to
+`IN_REVIEW`, writes a real `AuditLogEntry`, and returns `SUCCEEDED`.
+`IN_REVIEW`, not `DONE`: `IN_PROGRESS` has no legal direct transition to
+`DONE` on the existing table anyway (the real path runs through review/QA),
+and an AI-completed task claiming `DONE` on its own would skip exactly the
+human oversight §22 and Milestone 11's QA workspace both exist for. No new
+external system is invented for this milestone to demonstrate against — it
+reuses the real `WorkItem`/`Approval`/audit machinery every other write
+path here already does, which is exactly the "one verified/audited
+external result" the exit criteria asks for.
+
+## Budgets
+
+Before leasing a job whose payload names an `agentDefinitionId`, the
+runtime counts that definition's `AgentJob`s created in the last 24 hours
+against its `budget.maxRequestsPerDay` (§74) and refuses to lease over
+budget — real and enforced, deliberately limited to a request-count check
+rather than a cost-based one: cost tracking depends on token usage, which
+§54/Milestone 12 already documents as an honest, unresolved gap for the
+`generateStructured` path most executors would use.
+
+## Explicitly not done
+
+- Migrating Milestones 8/9/11's existing synchronous document/meeting/QA
+  processing onto this runtime — real, valuable, and explicitly out of
+  this milestone's own scope note ("move long document, meeting, AI, and
+  delegated-task processing out of request handlers" describes the
+  runtime's purpose, not a mandate to rewire three already-shipped,
+  working milestones in the same pass that builds the runtime itself).
+- A dedicated job-monitoring UI — §"Scope" asks only to "surface job
+  state... in the existing audit/run views," not a new page; Milestone 19
+  owns the full workforce UI.

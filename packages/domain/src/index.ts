@@ -6,6 +6,7 @@
  */
 
 export * from './agent-definition';
+export * from './agent-job';
 export * from './agent-run';
 export * from './approval';
 export * from './audit-log';

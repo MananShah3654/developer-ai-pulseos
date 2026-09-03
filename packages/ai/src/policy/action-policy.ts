@@ -69,6 +69,13 @@ export const ACTION_TYPES = [
   // Same bucket as `work.createProposal` for the same reason.
   'qa.suggestTestScenarios',
 
+  // Approval required — completing a durable agent-job's assigned task
+  // (§76, Milestone 15) once its skill requires human sign-off. Generated
+  // internally by the agent-job runtime, not proposed through a tool, but
+  // classified here for the same reason as the two `work.createFrom*`
+  // entries above: it goes through the identical Approval/audit path.
+  'agentJob.completeTask',
+
   // Forbidden automatically (§22) — no tool in this package calls these; they
   // exist here only so "forbidden" is an enforced, testable classification
   // rather than an assumption.
@@ -103,6 +110,7 @@ const CLASSIFICATION: Record<ActionType, PolicyDecision> = {
   'work.createFromMeeting': 'REQUIRES_APPROVAL',
   'work.createFromQaReport': 'REQUIRES_APPROVAL',
   'qa.suggestTestScenarios': 'AUTO_ALLOWED',
+  'agentJob.completeTask': 'REQUIRES_APPROVAL',
 
   'jira.deleteIssue': 'FORBIDDEN',
   'project.delete': 'FORBIDDEN',
