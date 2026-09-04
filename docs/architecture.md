@@ -2768,8 +2768,8 @@ interface AgentDefinition {
   /** Must be a subset of the creating/editing actor's own effective permissions (§9) — checked at every edit and re-checked at activation, never just at creation. */
   permissions: Permission[];
   knowledgeScope: { projectIds: string[] };
-  /** Providers this definition needs connected org-wide before it may activate — the union of its own plus every assigned skill's. */
-  requiredConnectors: ("JIRA" | "GITHUB")[];
+  /** Providers this definition needs connected org-wide before it may activate — the union of its own plus every assigned skill's. `IntegrationProvider` widened from JIRA/GITHUB to 8 values at Milestone 18 (§79); this field tracks that widened type, not a fixed two-value union. */
+  requiredConnectors: IntegrationProvider[];
   budget: { maxRequestsPerDay: number | null; maxCostUsdPerMonth: number | null };
   /** The human who owns/supervises this employee — distinct from `createdByUserId`, which never changes. */
   managerId: string | null;
@@ -2806,7 +2806,7 @@ interface SkillDefinition {
   /** The existing Action Policy Engine's action, when this skill maps to one — null for a read-only/informational skill with no policy-gated action. */
   actionType: string | null;
   description: string;
-  requiredConnectors: ("JIRA" | "GITHUB")[];
+  requiredConnectors: IntegrationProvider[];
   riskCategory: "READ_ONLY" | "WRITE_INTERNAL" | "WRITE_EXTERNAL";
   approvalPolicy: "AUTO_ALLOWED" | "REQUIRES_APPROVAL" | "FORBIDDEN";
   costEstimate: string | null;
@@ -3406,13 +3406,17 @@ first.
 
 ```ts
 type NodeType =
-  | "GOAL" | "COMMITMENT" | "REQUIREMENT" | "WORK_ITEM"
+  | "GOAL" | "COMMITMENT" | "REQUIREMENT" | "WORK_ITEM" | "MEETING" | "DOCUMENT"
   | "JIRA_ISSUE" | "CODING_RUN" | "PULL_REQUEST" | "TEST_RUN"
-  | "RELEASE" | "OUTCOME" | "AGENT_DEFINITION" | "USER";
+  | "RELEASE" | "OUTCOME" | "AGENT_DEFINITION" | "USER" | "KNOWLEDGE_ITEM";
+// MEETING/DOCUMENT were always part of this milestone's own edge list below
+// (`MEETING|DOCUMENT --CREATED--> WORK_ITEM`); KNOWLEDGE_ITEM was added at
+// Milestone 18 (§79) for the MENTIONS edge.
 
 type RelationType =
   | "DECIDED" | "REQUIRES" | "CREATED" | "BLOCKS" | "ASSIGNED_TO"
-  | "IMPLEMENTED_BY" | "VERIFIED_BY" | "DEPLOYED_AS" | "CAUSED" | "DELIVERED_BY";
+  | "IMPLEMENTED_BY" | "VERIFIED_BY" | "DEPLOYED_AS" | "CAUSED" | "DELIVERED_BY"
+  | "MENTIONS"; // KNOWLEDGE_ITEM --MENTIONS--> WORK_ITEM, added at Milestone 18 (§79)
 
 type Provenance = "HUMAN_CONFIRMED" | "SYSTEM_DERIVED" | "AI_INFERRED";
 
@@ -3811,10 +3815,17 @@ is throughout this codebase's test suite.
 
 ## Goal trace — real correlation, no new dashboard backend
 
-Every `AgentRun`/`AgentJob`/`Approval`/`AuditLogEntry`/`CodingRun` has
-carried a real `correlationId` back to its originating goal since
-Milestone 5 (§18) — this milestone adds one read path,
-`GET /api/org/[slug]/goals/[goalId]/trace`, that walks all of them for
+Not every entity carries its own `correlationId` back to a goal —
+`AgentRun` and `CodingRun` do not. Only `AgentJob` and `AuditLogEntry`
+carry a real `correlationId` (§18); `Approval` links back via its own
+`agentRunId` instead. `traceGoal` resolves the chain correctly rather
+than assuming a field that isn't there: filter `AgentJob`s where
+`correlationId === goalId`, collect those jobs' `agentRunId`s, then use
+that id set to pull the matching `AgentRun`s, `Approval`s (via
+`agentRunId`), and `AuditLogEntry`s (via `correlationId`) — plus
+`CodingRun`s and `Escalation`s resolved through the goal's own
+`TaskPlan`/`WorkItem` ids. This milestone adds one read path,
+`GET /api/org/[slug]/goals/[goalId]/trace`, that walks this chain for
 one goal and returns a real, evidence-backed timeline: request → agent
 run → tool calls → approval → verification. This is "dashboards trace
 one goal" satisfied as a real feature; a general metrics/alerting
