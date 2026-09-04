@@ -1,110 +1,132 @@
 # PulseOS
 
-Agentic AI company execution platform — connects work, people, meetings,
-documents, Jira, GitHub and QA into one role-aware system.
+**Agentic AI company execution platform** — connects work, people, meetings, documents, Jira, GitHub, and QA into one role-aware system, with every AI-proposed action gated behind human approval before it touches anything real.
 
-> **Current state: Milestones 0–11 and 13–20 complete, Milestone 12
-> (Production Hardening) in progress.** Sign up, create an org, create projects and work
-> items, move them through a server-enforced workflow. Owner/Manager get a
-> Command Center with deterministic risk, real GitHub delivery signals,
-> commitment risk, and an AI narration layer that only explains real facts.
-> Developer gets a Focus Cockpit with an explainable ranking; QA gets a
-> workspace with five status-based views and requirement/evidence/PR context
-> per task. Ask the AI a grounded question, or upload a document or a meeting
-> recording — either produces evidence-linked proposals a manager approves
-> before anything real is created, the same approval path Jira writes, GitHub
-> correlation, and QA bug reports all use. The platform's core demo scenario —
-> meeting → bug proposal → approval → Jira issue → developer's #1 focus —
-> runs end to end as one test.
->
-> No real Jira, GitHub App, Anthropic, or transcription credentials are
-> configured in this environment, so labelled mock adapters run in their
-> place — real code behind each (transcription is the one exception: no
-> vendor was ever named to build a real adapter for). No Java runtime is
-> installed here either, so no milestone has ever run against the Firebase
-> emulators or been clicked through by a signed-in user in a browser.
->
-> Milestone 12 so far: a full §52 security-checklist walk (with evidence,
-> not just assertions) found and fixed two real gaps — an OAuth "connect"
-> CSRF hole and an unvalidated sign-in redirect target — plus added rate
-> limiting (previously entirely absent) and compile-time `server-only`
-> guards on `@pulseos/auth`/`@pulseos/database`, a usage-tracking summary
-> (§54), and a retry/idempotency review of every webhook and event
-> consumer. Still open: full E2E automation in CI, and Cloud Run deploy
-> verification (blocked here — no GCP credentials, and deployment requires
-> explicit human authorization regardless).
->
-> Milestones 13-20 are a second arc beyond the original 12-milestone MVP
-> plan: a governed AI workforce (agent/skill definitions, goal delegation, a
-> durable execution runtime, a sandboxed coding agent, a work-provenance
-> graph, more knowledge/communication connectors, a full workforce UI, and
-> production governance) — see the milestone table below. Milestone 13 (AI
-> Workforce Foundation): `AgentDefinition`/`SkillDefinition` with a Draft →
-> Testing → Active → Paused → Retired lifecycle, activation validation (an
-> actor can never grant an employee a permission they do not hold
-> themselves), seven seed role templates, and a minimal admin view at
-> `/org/[slug]/workforce`. Milestone 14 (AI COO Goal Planning): a manager
-> describes a goal, PulseOS proposes a dependency-aware `TaskPlan` grounded
-> in real related work, matches tasks to `ACTIVE` employees deterministically,
-> and — only once a human approves the whole plan — creates real internal
-> `WorkItem`s; a goal can never close just because its tasks report done,
-> only once every verification criterion is explicitly satisfied. Milestone
-> 15 (Durable Agent Runtime) closes that gap: an approved, AI-assigned
-> `PlannedTask` now actually runs — outside the HTTP request that approved
-> it, surviving a worker restart by construction (the runtime keeps no
-> state of its own, only what's persisted), pausing for approval and
-> resuming exactly once, retrying a transient failure with backoff, and
-> producing one audited result with no duplication. The first
-> AI-workforce milestone with a real out-of-process dependency (a task
-> queue) this environment can't verify live — same treatment as every
-> other real adapter here: a genuine local implementation plus an
-> unverified-live Cloud Tasks one. Milestone 16 (Coding Agent Execution)
-> puts a Developer Agent behind that runtime: given an approved work item,
-> it drafts a small grounded code change, provisions an isolated
-> workspace, applies and validates it with real `git`/`npm` subprocesses
-> (a strict command allowlist, a stripped environment, secret redaction —
-> real process-level isolation, though not the container/VM sandbox a
-> production deployment would add), pushes a real branch, and — only
-> after a human approves — opens the pull request. Merging and deployment
-> stay outside the Action Policy Engine's allowed set, unchanged since
-> Milestone 5. Milestone 17 (Unified Work Graph) connects everything the
-> platform already produces into one traversable provenance graph: from a
-> work item, walk backward to the meeting decision and requirement that
-> created it, and forward to who (or which AI employee) it's assigned to,
-> the PR/coding run implementing it, the QA verdict verifying it, and the
-> business outcome it delivered — every edge carrying its own source and
-> confidence, never presented as a confirmed fact when it's really a
-> heuristic. Milestone 18 (Knowledge & Communication Connectors) feeds the
-> graph its first external, non-code evidence: Confluence (the first
-> knowledge connector) and Slack (the first communication connector) —
-> both read-only, both scoped to one connected space/channel at a time,
-> never a whole tenant. A Confluence page or Slack message mentioning a
-> linked Jira issue key becomes a real `MENTIONS` edge back to the work
-> item it references. Teams/Loom/Outlook/Gmail share the same
-> abstraction, not built yet. Milestone 19 (AI Workforce Workspace) is
-> the first UI-focused milestone in this arc after five backend-first
-> ones (15-18) — mostly wiring already-real state onto screens: an AI
-> employee's current durable runs and coding runs on its profile, a
-> working "Resolve" action on AI COO escalations, plan task dependencies
-> and cost, live coding-run status next to QA's requirement/evidence
-> view, and a Universal Work Inbox that unifies WorkItems needing action,
-> pending approvals, and open escalations (Jira/GitHub/QA/meetings are
-> already deduplicated into `WorkItem` upstream, so the Inbox doesn't
-> re-fetch and re-deduplicate them a second time). Milestone 20
-> (Evaluation, Observability, Budgets, Production Governance) closes
-> the 13-20 arc: a real 42-scenario evaluation dataset running as
-> ordinary vitest tests already wired into CI, a per-organization
-> request-count budget that actually stops `runWorkerOnce` from
-> leasing an over-budget job, `AUTH`/`WEBHOOK` rate-limit coverage for
-> sign-in and both public webhooks, a `FallbackAIModelProvider` so a
-> primary model outage degrades instead of failing every AI call,
-> `traceGoal` for one grounded end-to-end view of everything a goal
-> produced, five operational runbooks grounded in this codebase's real
-> entities, and `docs/PRODUCTION_READINESS.md` — a synthesis of actual
-> verification evidence, not a hand-checked box list. See
-> [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) and
-> [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) for the
-> complete picture, including what's still genuinely open.
+[![Milestones](https://img.shields.io/badge/milestones-0--11%20%26%2013--20%20complete-22c55e)](#where-that-plan-stands)
+[![Tests](https://img.shields.io/badge/tests-503%20passing-22c55e)](#verified-by-tests)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=white)](https://firebase.google.com)
+[![License](https://img.shields.io/badge/license-proprietary-64748b)](#)
+
+---
+
+### Contents
+
+- [What we set out to achieve](#what-we-set-out-to-achieve)
+  - [The one flow that defines success](#the-one-flow-that-defines-success)
+  - [The rules we decided not to break](#the-rules-we-decided-not-to-break)
+- [Where that plan stands](#where-that-plan-stands)
+  - [What works today](#what-works-today)
+  - [Verified by tests](#verified-by-tests)
+- [Requirements](#requirements)
+- [Getting started](#getting-started)
+- [Scripts](#scripts)
+- [Layout](#layout)
+- [Stack](#stack)
+- [Local Firebase](#local-firebase)
+- [Docker](#docker)
+- [Environment variables](#environment-variables)
+- [Known gaps](#known-gaps)
+- [Documentation](#documentation)
+- [Contributing rules](#contributing-rules)
+
+---
+
+## Status
+
+**Milestones 0–11 and 13–20 complete, Milestone 12 (Production Hardening) in progress.** Sign up, create an org, create projects and work items, move them through a server-enforced workflow. Owner/Manager get a Command Center with deterministic risk, real GitHub delivery signals, commitment risk, and an AI narration layer that only explains real facts. Developer gets a Focus Cockpit with an explainable ranking; QA gets a workspace with five status-based views and requirement/evidence/PR context per task. Ask the AI a grounded question, or upload a document or a meeting recording — either produces evidence-linked proposals a manager approves before anything real is created, the same approval path Jira writes, GitHub correlation, and QA bug reports all use. The platform's core demo scenario — meeting → bug proposal → approval → Jira issue → developer's #1 focus — runs end to end as one test.
+
+Milestones 13-20 layer a governed **AI workforce** on top of that MVP: agent/skill definitions, goal delegation, a durable execution runtime, a sandboxed coding agent, a work-provenance graph, knowledge/communication connectors, a full workforce UI, and production governance (a 42-scenario evaluation harness wired into CI, per-organization budgets, expanded rate limiting, operational runbooks). See the milestone table and [What works today](#what-works-today) below for the full, per-milestone technical breakdown.
+
+No real Jira, GitHub App, Anthropic, or transcription credentials are configured in this environment, so labelled mock adapters run in their place — real code behind each (transcription is the one exception: no vendor was ever named to build a real adapter for). No Java runtime is installed here either, so no milestone has ever run against the Firebase emulators or been clicked through by a signed-in user in a browser. See [Known gaps](#known-gaps), [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md), and [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) for the complete, current picture.
+
+<details>
+<summary><strong>Full milestone-rollout narrative (long — click to expand)</strong></summary>
+
+Milestone 12 so far: a full §52 security-checklist walk (with evidence,
+not just assertions) found and fixed two real gaps — an OAuth "connect"
+CSRF hole and an unvalidated sign-in redirect target — plus added rate
+limiting (previously entirely absent) and compile-time `server-only`
+guards on `@pulseos/auth`/`@pulseos/database`, a usage-tracking summary
+(§54), and a retry/idempotency review of every webhook and event
+consumer. Still open: full E2E automation in CI, and Cloud Run deploy
+verification (blocked here — no GCP credentials, and deployment requires
+explicit human authorization regardless).
+
+Milestones 13-20 are a second arc beyond the original 12-milestone MVP
+plan: a governed AI workforce (agent/skill definitions, goal delegation, a
+durable execution runtime, a sandboxed coding agent, a work-provenance
+graph, more knowledge/communication connectors, a full workforce UI, and
+production governance) — see the milestone table below. Milestone 13 (AI
+Workforce Foundation): `AgentDefinition`/`SkillDefinition` with a Draft →
+Testing → Active → Paused → Retired lifecycle, activation validation (an
+actor can never grant an employee a permission they do not hold
+themselves), seven seed role templates, and a minimal admin view at
+`/org/[slug]/workforce`. Milestone 14 (AI COO Goal Planning): a manager
+describes a goal, PulseOS proposes a dependency-aware `TaskPlan` grounded
+in real related work, matches tasks to `ACTIVE` employees deterministically,
+and — only once a human approves the whole plan — creates real internal
+`WorkItem`s; a goal can never close just because its tasks report done,
+only once every verification criterion is explicitly satisfied. Milestone
+15 (Durable Agent Runtime) closes that gap: an approved, AI-assigned
+`PlannedTask` now actually runs — outside the HTTP request that approved
+it, surviving a worker restart by construction (the runtime keeps no
+state of its own, only what's persisted), pausing for approval and
+resuming exactly once, retrying a transient failure with backoff, and
+producing one audited result with no duplication. The first
+AI-workforce milestone with a real out-of-process dependency (a task
+queue) this environment can't verify live — same treatment as every
+other real adapter here: a genuine local implementation plus an
+unverified-live Cloud Tasks one. Milestone 16 (Coding Agent Execution)
+puts a Developer Agent behind that runtime: given an approved work item,
+it drafts a small grounded code change, provisions an isolated
+workspace, applies and validates it with real `git`/`npm` subprocesses
+(a strict command allowlist, a stripped environment, secret redaction —
+real process-level isolation, though not the container/VM sandbox a
+production deployment would add), pushes a real branch, and — only
+after a human approves — opens the pull request. Merging and deployment
+stay outside the Action Policy Engine's allowed set, unchanged since
+Milestone 5. Milestone 17 (Unified Work Graph) connects everything the
+platform already produces into one traversable provenance graph: from a
+work item, walk backward to the meeting decision and requirement that
+created it, and forward to who (or which AI employee) it's assigned to,
+the PR/coding run implementing it, the QA verdict verifying it, and the
+business outcome it delivered — every edge carrying its own source and
+confidence, never presented as a confirmed fact when it's really a
+heuristic. Milestone 18 (Knowledge & Communication Connectors) feeds the
+graph its first external, non-code evidence: Confluence (the first
+knowledge connector) and Slack (the first communication connector) —
+both read-only, both scoped to one connected space/channel at a time,
+never a whole tenant. A Confluence page or Slack message mentioning a
+linked Jira issue key becomes a real `MENTIONS` edge back to the work
+item it references. Teams/Loom/Outlook/Gmail share the same
+abstraction, not built yet. Milestone 19 (AI Workforce Workspace) is
+the first UI-focused milestone in this arc after five backend-first
+ones (15-18) — mostly wiring already-real state onto screens: an AI
+employee's current durable runs and coding runs on its profile, a
+working "Resolve" action on AI COO escalations, plan task dependencies
+and cost, live coding-run status next to QA's requirement/evidence
+view, and a Universal Work Inbox that unifies WorkItems needing action,
+pending approvals, and open escalations (Jira/GitHub/QA/meetings are
+already deduplicated into `WorkItem` upstream, so the Inbox doesn't
+re-fetch and re-deduplicate them a second time). Milestone 20
+(Evaluation, Observability, Budgets, Production Governance) closes
+the 13-20 arc: a real 42-scenario evaluation dataset running as
+ordinary vitest tests already wired into CI, a per-organization
+request-count budget that actually stops `runWorkerOnce` from
+leasing an over-budget job, `AUTH`/`WEBHOOK` rate-limit coverage for
+sign-in and both public webhooks, a `FallbackAIModelProvider` so a
+primary model outage degrades instead of failing every AI call,
+`traceGoal` for one grounded end-to-end view of everything a goal
+produced, five operational runbooks grounded in this codebase's real
+entities, and `docs/PRODUCTION_READINESS.md` — a synthesis of actual
+verification evidence, not a hand-checked box list. See
+[docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) and
+[docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) for the
+complete picture, including what's still genuinely open.
+
+</details>
 
 ## What we set out to achieve
 
@@ -222,7 +244,10 @@ Current state and carried-forward gaps are tracked in
 
 ### What works today
 
-**Identity and tenancy (Milestone 1)**
+Twelve MVP milestones (0-11 complete, 12 in progress) plus eight AI-workforce milestones (13-20, all complete) — expand any milestone below for the full technical write-up.
+
+<details>
+<summary><strong>Identity and tenancy (Milestone 1 — complete)</strong></summary>
 
 - Email/password and Google sign-in through Firebase.
 - The browser's Firebase ID token is exchanged **once** for an httpOnly
@@ -236,7 +261,10 @@ Current state and carried-forward gaps are tracked in
 - Every "you cannot access this organization" outcome returns an identical
   response, so the API cannot be used to discover which organizations exist.
 
-**Core work system (Milestone 2)**
+</details>
+
+<details>
+<summary><strong>Core work system (Milestone 2 — complete)</strong></summary>
 
 - `Project`, `ProjectMember`, `WorkItem`, `Requirement`, `Release` as
   first-class internal entities — a Jira issue is one possible external
@@ -250,7 +278,10 @@ Current state and carried-forward gaps are tracked in
 - Clearly labeled demo data (`[demo]` prefix), seedable in local development
   only.
 
-**Owner Command Center (Milestone 3)**
+</details>
+
+<details>
+<summary><strong>Owner Command Center (Milestone 3 — complete)</strong></summary>
 
 - A deterministic risk engine (§40) — due date, status, and blocker age (via
   `updatedAt`) computed into `ON_TRACK` / `AT_RISK` / `ESCALATE` per item,
@@ -263,7 +294,10 @@ Current state and carried-forward gaps are tracked in
   permission the Overview page already uses to distinguish oversight from
   focus roles).
 
-**Developer Focus Cockpit (Milestone 4)**
+</details>
+
+<details>
+<summary><strong>Developer Focus Cockpit (Milestone 4 — complete)</strong></summary>
 
 - An explainable priority engine (§41) — `rankWorkItemsForDeveloper` returns
   `WorkRecommendation { workItemId, rank, reasons[] }`, never an opaque
@@ -273,7 +307,10 @@ Current state and carried-forward gaps are tracked in
   PR/Review State, and My AI Teammate are clearly labeled placeholders
   blocked on Milestones 7 and 9.
 
-**AI Foundation (Milestone 5)**
+</details>
+
+<details>
+<summary><strong>AI Foundation (Milestone 5 — complete)</strong></summary>
 
 - The Agent Execution Contract (§18) enforced in code, not just prompted:
   `recordAgentStep` refuses an out-of-order or skipped step, so
@@ -292,7 +329,10 @@ Current state and carried-forward gaps are tracked in
   overloaded?") and get an answer traced to real tool calls, with the full
   `AgentRun` audit trail visible inline.
 
-**Jira (Milestone 6)**
+</details>
+
+<details>
+<summary><strong>Jira (Milestone 6 — complete)</strong></summary>
 
 - `JiraService` — search/get/create/update/assign/comment/transition, typed
   methods only; there is no `deleteIssue` method at all, the strongest way to
@@ -309,7 +349,10 @@ Current state and carried-forward gaps are tracked in
 - `/org/[slug]/integrations` — connect Jira (mock or real OAuth) and map
   projects to Jira project keys.
 
-**GitHub (Milestone 7)**
+</details>
+
+<details>
+<summary><strong>GitHub (Milestone 7 — complete)</strong></summary>
 
 - `GitHubRepository`, `PullRequestSnapshot`, and a `GitHubEvent` entity keyed
   by delivery id — the idempotency guard for webhook redelivery. A real
@@ -323,7 +366,10 @@ Current state and carried-forward gaps are tracked in
 - `POST /api/webhooks/github` — tested at the route level for signature
   rejection and idempotent redelivery (a repeated delivery id is a no-op).
 
-**Document Upload (Milestone 8)**
+</details>
+
+<details>
+<summary><strong>Document Upload (Milestone 8 — complete)</strong></summary>
 
 - `Document`/`DocumentExtraction` entities. A real `GcsObjectStorage` and a
   `LocalDiskObjectStorage` both implement `ObjectStorage`; the local disk
@@ -337,7 +383,10 @@ Current state and carried-forward gaps are tracked in
 - `/org/[slug]/documents` — upload, see extraction status, and the resulting
   proposals.
 
-**Meeting Intelligence (Milestone 9)**
+</details>
+
+<details>
+<summary><strong>Meeting Intelligence (Milestone 9 — complete)</strong></summary>
 
 - `Meeting` (segments embedded, same reasoning as `AgentStep`) and
   `Commitment` entities. `TranscriptionProvider` has only one implementation,
@@ -353,7 +402,10 @@ Current state and carried-forward gaps are tracked in
   approval → Jira issue → developer's #1 focus — passes as one end-to-end
   test composing Milestones 4, 6, and 9.
 
-**Risk & Focus Intelligence (Milestone 10)**
+</details>
+
+<details>
+<summary><strong>Risk & Focus Intelligence (Milestone 10 — complete)</strong></summary>
 
 - `computeDeliverySignals` (§30) now consumes real `PullRequestSnapshot` data
   from Milestone 7 to flag `AT_RISK` / `REVIEW_WAITING` /
@@ -364,7 +416,10 @@ Current state and carried-forward gaps are tracked in
   invents beyond them. No new UI surface: this wires into the existing
   Command Center.
 
-**QA (Milestone 11)**
+</details>
+
+<details>
+<summary><strong>QA (Milestone 11 — complete)</strong></summary>
 
 - `markWorkItemTestFailed` transitions `TESTING → FAILED` and increments
   `failedTestCount`, which is what distinguishes "Ready to Test" from
@@ -388,7 +443,10 @@ Current state and carried-forward gaps are tracked in
   same "evidence upload" category `document-service.ts` already reasons
   from) so a tester can attach a screenshot.
 
-**Production Hardening (Milestone 12 — in progress)**
+</details>
+
+<details>
+<summary><strong>Production Hardening (Milestone 12 — in progress)</strong></summary>
 
 - A full §52 security-checklist walk (evidence-based, file:line citations,
   not assertions) found two real vulnerabilities, both fixed and tested:
@@ -418,7 +476,10 @@ Current state and carried-forward gaps are tracked in
   explicit human authorization regardless of environment), and the
   production Secret Manager-backed `SecretStore`.
 
-**AI Workforce Foundation (Milestone 13 — complete)**
+</details>
+
+<details>
+<summary><strong>AI Workforce Foundation (Milestone 13 — complete)</strong></summary>
 
 - `AgentDefinition` — a governed, versioned *configuration record*, not a
   new execution engine. `SkillDefinition` — a reference into the existing,
@@ -449,7 +510,10 @@ Current state and carried-forward gaps are tracked in
 - Explicitly no execution: nothing in this milestone runs an `AgentRun`
   from a definition. That starts at Milestone 14.
 
-**AI COO Goal Planning and Delegation (Milestone 14 — complete)**
+</details>
+
+<details>
+<summary><strong>AI COO Goal Planning and Delegation (Milestone 14 — complete)</strong></summary>
 
 - `Goal`/`TaskPlan` — three real collections, not eight: `PlannedTask`/
   `TaskDependency`/`AgentAssignment` are embedded on `TaskPlan`,
@@ -486,7 +550,10 @@ Current state and carried-forward gaps are tracked in
   linked `WorkItem`s → refused-until-satisfied verification → completion,
   plus re-planning, tenant isolation, and permission-boundary cases.
 
-**Durable Agent Runtime (Milestone 15 — complete)**
+</details>
+
+<details>
+<summary><strong>Durable Agent Runtime (Milestone 15 — complete)</strong></summary>
 
 - `AgentJob` — persisted, resumable execution outside an HTTP request.
   Three real collections became one: `ToolInvocation` is folded into
@@ -548,7 +615,10 @@ Current state and carried-forward gaps are tracked in
   going through webpack's bundler, and `output: 'standalone'` still
   traces and copies its files into the runtime image.
 
-**Coding Agent Execution (Milestone 16 — complete)**
+</details>
+
+<details>
+<summary><strong>Coding Agent Execution (Milestone 16 — complete)</strong></summary>
 
 - `startCodingAssignment` (`@pulseos/ai`) — a manager assigns an `ACTIVE`
   employee and an org-connected repository to a work item. Validates all
@@ -599,7 +669,10 @@ Current state and carried-forward gaps are tracked in
   boundary, prohibited command, disallowed npm subcommand, timeout,
   duplicate PR creation, secret redaction) — 31 new tests.
 
-**Unified Work Graph (Milestone 17 — complete)**
+</details>
+
+<details>
+<summary><strong>Unified Work Graph (Milestone 17 — complete)</strong></summary>
 
 - `WorkRelation` — one generic, typed edge (source/relation/target,
   provenance, confidence, a validity window instead of a delete) that
@@ -644,7 +717,10 @@ Current state and carried-forward gaps are tracked in
   dedup, invalidation (kept queryable, excluded from a fresh traversal),
   tenant isolation, and permission-boundary refusals — 20 new tests.
 
-**Knowledge & Communication Connectors (Milestone 18 — complete)**
+</details>
+
+<details>
+<summary><strong>Knowledge & Communication Connectors (Milestone 18 — complete)</strong></summary>
 
 - The exit condition asks for "at least one" knowledge connector and
   "at least one" communication connector, not all six named in the
@@ -693,7 +769,10 @@ Current state and carried-forward gaps are tracked in
   webhook-signature attack tests, and permission/tenant-isolation
   refusals — 24 new tests.
 
-**AI Workforce Workspace (Milestone 19 — complete)**
+</details>
+
+<details>
+<summary><strong>AI Workforce Workspace (Milestone 19 — complete)</strong></summary>
 
 - The exit condition is narrower than the milestone's own long feature
   list: configure and activate an AI QA Engineer, assign it through an
@@ -746,7 +825,10 @@ Current state and carried-forward gaps are tracked in
   admin/manager/developer/QA/viewer-shaped roles on the new activity
   read path — 16 new tests.
 
-**Evaluation, Observability, Budgets, and Production Governance (Milestone 20 — complete)**
+</details>
+
+<details>
+<summary><strong>Evaluation, Observability, Budgets, and Production Governance (Milestone 20 — complete)</strong></summary>
 
 - The final milestone in the 13-20 arc. Its own long feature list
   (full observability stack, an 8-level budget hierarchy, six-plus
@@ -816,6 +898,8 @@ Current state and carried-forward gaps are tracked in
   proving the budget hard-stop in `runWorkerOnce` — 54 new tests (503
   total, up from 449).
 - Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
+</details>
 
 ### Verified by tests
 
