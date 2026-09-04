@@ -7,6 +7,8 @@
 
 export * from './approvals';
 export * from './context/context';
+export * from './evaluation/scorer';
+export * from './evaluation/types';
 export * from './orchestrator/coding-orchestrator';
 export * from './orchestrator/document-orchestrator';
 export * from './orchestrator/goal-orchestrator';
@@ -26,6 +28,7 @@ export * from './prompts/qa-bug-proposal.v1';
 export * from './prompts/qa-test-scenarios.v1';
 export * from './prompts/risk-explanation.v1';
 export * from './providers/anthropic-provider';
+export * from './providers/fallback-provider';
 export * from './providers/mock-provider';
 export * from './providers/mock-transcription-provider';
 export * from './providers/provider';

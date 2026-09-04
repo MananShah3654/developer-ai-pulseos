@@ -10,6 +10,7 @@ import {
   createInMemoryWorkRepositories,
   InMemoryAgentJobRepository,
   InMemoryCodingRunRepository,
+  InMemoryOrganizationBudgetRepository,
 } from '@pulseos/database';
 import { LocalGitCodingRuntimeProvider } from '@pulseos/integrations-coding-runtime';
 import type { ObjectStorage } from '@pulseos/storage';
@@ -23,6 +24,7 @@ import {
   leaseAgentJob,
   resumeAgentJob,
   type Role,
+  setOrganizationBudget,
   transitionAgentDefinition,
   type TenantContext,
   updateAgentDefinition,
@@ -85,6 +87,7 @@ describe('agent-job-runtime (Milestone 15)', () => {
       codingRuns: new InMemoryCodingRunRepository(),
       codingRuntime: new LocalGitCodingRuntimeProvider(),
       storage: noopStorage,
+      organizationBudgets: new InMemoryOrganizationBudgetRepository(),
       clock,
       ids: sequentialIdGenerator(),
     };
@@ -343,5 +346,31 @@ describe('agent-job-runtime (Milestone 15)', () => {
 
     const duplicate = await deps.agentJobs.findByIdempotencyKey(ownerCtx, job.idempotencyKey);
     expect(duplicate?.id).toBe(job.id);
+  });
+
+  it('a configured organization budget stops an over-budget run (§81, Milestone 20)', async () => {
+    const { job } = await seedApprovedAssignment();
+
+    await deps.organizationBudgets.upsert(
+      ownerCtx,
+      setOrganizationBudget({ id: ownerCtx.organizationId, organizationId: ownerCtx.organizationId, maxRequestsPerMonth: 0, now: deps.clock.now() }),
+    );
+
+    const executors: Record<string, AgentJobExecutor> = { [PLANNED_TASK_JOB_TYPE]: executePlannedTask };
+    const result = await runWorkerOnce(deps, executors, 'worker-1');
+
+    expect(result).toBeNull(); // never leased — the budget check runs before leasing
+    const stillQueued = await deps.agentJobs.findById(ownerCtx, job.id);
+    expect(stillQueued?.status).toBe('QUEUED');
+  });
+
+  it('an organization with no configured budget is never limited', async () => {
+    await seedApprovedAssignment();
+
+    const executors: Record<string, AgentJobExecutor> = { [PLANNED_TASK_JOB_TYPE]: executePlannedTask };
+    const result = await runWorkerOnce(deps, executors, 'worker-1');
+
+    expect(result).not.toBeNull();
+    expect(result?.status).not.toBe('QUEUED');
   });
 });

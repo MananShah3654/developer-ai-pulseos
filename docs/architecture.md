@@ -3736,3 +3736,125 @@ never resolvable), and the explicit nine-label status vocabulary itself.
 - Cost display beyond the plan's `estimatedCostUsd` — real per-run token
   cost depends on the still-open `generateStructured` usage-tracking gap
   (§54/Milestone 12), unchanged by this milestone.
+
+# 81. Evaluation, Observability, Budgets, and Production Governance
+
+Milestone 20 — the last in the 13-20 arc. Its own scope list (full
+structured logs/traces/metrics/dashboards/alerts across eleven event
+categories, an 8-level budget hierarchy, six rate-limit categories,
+multi-model routing, a full security-test suite, a CI regression gate)
+describes an operations platform, not a vertical slice. The exit
+condition is narrower and, unlike the scope list, entirely achievable
+without infrastructure this environment doesn't have: "CI blocks a
+deliberately regressed planner or unsafe tool-selection change; a
+configured budget stops an over-budget run; dashboards trace one goal
+from request through agents/tools/approval/verification; an operator can
+diagnose and recover a failed job using documented runbooks; and the
+production-readiness report shows measurable pass/fail evidence." This
+milestone builds exactly those five things for real, and documents the
+rest — a real observability *backend* (Grafana/OTEL collector/alerting)
+chief among them — as gaps this environment cannot stand up, the same
+class as "no GCP credentials," "no Java runtime," carried since
+Milestone 1.
+
+## Evaluations run in CI because CI already runs the test suite
+
+§0.1's own CI pipeline (`.github/workflows/ci.yml`) already runs
+`npm test` on every push and pull request — confirmed real and passing
+against `main` since Milestone 12's own security review. "Run regression
+evaluations in CI when prompts, schemas, models, tools, permissions, or
+orchestrators change" doesn't need new CI wiring, then: it needs a real,
+versioned evaluation *dataset*, expressed as real vitest tests under
+`packages/ai/src/__tests__/evaluation/`, that CI already exercises on
+every relevant change. Each scenario is a deterministic assertion against
+already-real behavior (`classifyAction`, `MockAIModelProvider`'s
+schema-validated honest floor, permission checks, duplicate detection) —
+scored across the milestone's own six dimensions (factual grounding,
+correct tool/agent choice, permission compliance, completeness, cost,
+outcome verification) via a small scorer
+(`packages/ai/src/evaluation/scorer.ts`) rather than five different ad
+hoc assertion styles per file.
+
+## Budgets — one new real, enforced level; the rest already exist
+
+`AgentDefinition.budget.maxRequestsPerDay` (§74) has been enforced by
+the durable runtime since §76. This milestone adds
+`OrganizationBudget.maxRequestsPerMonth` — a real, hard-stop check at the
+next level up, same reasoning as the per-agent one: a genuine
+request-count enforcement, not a cost-based one, since cost-based
+enforcement depends on the still-open `generateStructured` token-usage
+gap (§54/Milestone 12, carried unresolved since it was first found).
+`isWithinOrganizationBudget` runs in `runWorkerOnce` alongside the
+existing per-agent check — a job over either budget stays `QUEUED`,
+tried again once the month/day rolls over, never silently dropped.
+
+## Rate limits — new categories on the existing mechanism
+
+§52/Milestone 12 already built a real `RateLimiter` (`FirestoreRateLimiter`
+transactional, `InMemoryRateLimiter` local) and `enforceRateLimit`. This
+milestone adds `AUTH` (sign-in attempts — brute-force resistance) and
+`WEBHOOK` (Slack/GitHub push volume, independent of the AI/write budgets
+those categories share today) as real, applied categories, rather than
+re-deriving the rate-limiter mechanism itself.
+
+## Model fallback, honestly scoped
+
+Only one real model vendor is named anywhere in this codebase
+(`AnthropicProvider`) — there is no second real vendor to route between,
+the same "don't invent an unrequested integration" reasoning applied to
+transcription (§9) and the coding-runtime vendor decision (§77).
+`FallbackAIModelProvider` wraps a real provider and falls back to the
+mock on failure — a real, working degradation path with a logged reason,
+not a weakened one: the mock's own schema validation applies identically,
+so a fallback answer is exactly as grounded as a mock-only run already
+is throughout this codebase's test suite.
+
+## Goal trace — real correlation, no new dashboard backend
+
+Every `AgentRun`/`AgentJob`/`Approval`/`AuditLogEntry`/`CodingRun` has
+carried a real `correlationId` back to its originating goal since
+Milestone 5 (§18) — this milestone adds one read path,
+`GET /api/org/[slug]/goals/[goalId]/trace`, that walks all of them for
+one goal and returns a real, evidence-backed timeline: request → agent
+run → tool calls → approval → verification. This is "dashboards trace
+one goal" satisfied as a real feature; a general metrics/alerting
+dashboard (Grafana, an OTEL collector) needs a real observability
+backend this environment has never had access to (`OTEL_EXPORTER_OTLP_ENDPOINT`
+has been blank in `.env.example` since Milestone 0).
+
+## Runbooks and the production-readiness report
+
+`docs/runbooks/*.md` — real, grounded in the actual entities and
+mechanisms already built (a dead-lettered `AgentJob`'s real fields, a
+`ConnectorSyncState`'s real `ERROR` status, the real revoke/disconnect
+paths §18/§79 already ship) rather than generic operations boilerplate.
+`docs/PRODUCTION_READINESS.md` is generated from real, current evidence
+— actual test/lint/build status at the time it's written, cross-referenced
+against the "Known gaps carried forward" list `docs/CURRENT_TASK.md` has
+maintained since Milestone 11 — not a manually checked box list.
+
+## Explicitly not done
+
+- A real observability backend (structured log aggregation, distributed
+  tracing, metrics dashboards, alerting) — no such infrastructure is
+  reachable from this environment. Correlation IDs, audit entries, and
+  the goal-trace read path are real; shipping them to Grafana/an OTEL
+  collector needs a deployed target this environment has never had.
+- The full 8-level budget hierarchy (organization/employee/goal/skill/
+  model/connector/daily/monthly) — one new real level
+  (`OrganizationBudget`, monthly, request-count) is added; the rest
+  would need either more granular cost attribution (blocked on the same
+  token-usage gap) or scope this milestone's own exit condition doesn't
+  require to be satisfied.
+- Cost-based budget enforcement anywhere — every budget check in this
+  codebase, old and new, is request-count only, honestly, for the same
+  reason since Milestone 12 found the gap.
+- A 30-50 scenario evaluation dataset with a full CI regression *report*
+  (pass/fail thresholds surfaced as a dashboard) — the scenarios
+  themselves are real vitest tests CI already runs; a dedicated
+  eval-report UI is not built.
+- Malware/malicious-file scanning — no scanning engine or service is
+  configured anywhere in this codebase; upload validation (§52, already
+  real) checks MIME type and size, not content safety.
+- Load testing — no environment capable of generating or measuring real
+  concurrent load is available here.

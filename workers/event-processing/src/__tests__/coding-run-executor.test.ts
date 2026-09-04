@@ -17,6 +17,7 @@ import {
   createInMemoryWorkRepositories,
   InMemoryAgentJobRepository,
   InMemoryCodingRunRepository,
+  InMemoryOrganizationBudgetRepository,
 } from '@pulseos/database';
 import {
   approveApproval,
@@ -78,6 +79,7 @@ describe('coding-run-executor (Milestone 16)', () => {
       codingRuns: new InMemoryCodingRunRepository(),
       codingRuntime: new LocalGitCodingRuntimeProvider(),
       storage: noopStorage,
+      organizationBudgets: new InMemoryOrganizationBudgetRepository(),
       provider: new MockAIModelProvider(),
       clock: { now: () => NOW },
       ids: sequentialIdGenerator(),

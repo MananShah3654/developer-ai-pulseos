@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { withErrorHandling } from '@/server/api-error';
 import { getServiceDeps } from '@/server/deps';
+import { enforceRateLimitByKey } from '@/server/rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -58,6 +59,10 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (repositoryFullName === undefined) {
     return NextResponse.json({ ignored: true, reason: 'no repository in payload' });
   }
+
+  // After signature verification, so a forged/unsigned request can't burn
+  // a legitimate repository's rate-limit bucket (§81).
+  await enforceRateLimitByKey(repositoryFullName, 'WEBHOOK');
 
   const deps = getServiceDeps();
   const repository = await deps.github.repositories.findByFullName(repositoryFullName);

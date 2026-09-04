@@ -6,7 +6,13 @@ import { NextResponse } from 'next/server';
 
 import { getServiceDeps } from '@/server/deps';
 import { withErrorHandling } from '@/server/api-error';
+import { enforceRateLimitByKey } from '@/server/rate-limit';
 import { getIdentity } from '@/server/request-context';
+
+/** No trusted proxy is configured in this environment (§52) — the header is a best-effort key, not an auth boundary; a shared/unset value still rate-limits, just as one bucket. */
+function clientIpKey(request: Request): string {
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+}
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,6 +25,8 @@ export const dynamic = 'force-dynamic';
  * cannot read.
  */
 export const POST = withErrorHandling(async (request: Request) => {
+  await enforceRateLimitByKey(clientIpKey(request), 'AUTH');
+
   const body: unknown = await request.json().catch(() => null);
   const idToken = (body as { idToken?: unknown } | null)?.idToken;
 

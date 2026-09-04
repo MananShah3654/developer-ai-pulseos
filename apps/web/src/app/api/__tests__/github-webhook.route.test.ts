@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const SECRET = 'test-webhook-secret';
 process.env['GITHUB_WEBHOOK_SECRET'] = SECRET;
 
-const { createInMemoryGitHubRepositories, createInMemoryWorkRepositories } =
+const { createInMemoryGitHubRepositories, createInMemoryWorkRepositories, InMemoryRateLimiter } =
   await import('@pulseos/database');
 const { addExternalLink, connectGitHubRepository } = await import('@pulseos/domain');
 const { createProjectForContext, createWorkItemForContext, fixedClock, sequentialIdGenerator } =
@@ -40,6 +40,7 @@ function buildDeps() {
     events: new InProcessEventPublisher(),
     clock: fixedClock(NOW),
     ids: sequentialIdGenerator(),
+    rateLimiter: new InMemoryRateLimiter(),
   };
 }
 

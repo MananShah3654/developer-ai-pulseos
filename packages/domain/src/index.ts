@@ -25,6 +25,7 @@ export * from './knowledge-item';
 export * from './meeting';
 export * from './membership';
 export * from './organization';
+export * from './organization-budget';
 export * from './outcome';
 export * from './priority';
 export * from './project';

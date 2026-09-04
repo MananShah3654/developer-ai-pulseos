@@ -142,3 +142,8 @@ export const KNOWLEDGE_COLLECTIONS = {
   knowledgeItems: 'knowledgeItems',
   connectorSyncStates: 'connectorSyncStates',
 } as const;
+
+/** Organization-level budget collection (§81, Milestone 20) — one document per organization. */
+export const ORGANIZATION_BUDGET_COLLECTIONS = {
+  organizationBudgets: 'organizationBudgets',
+} as const;

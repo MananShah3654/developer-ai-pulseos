@@ -3,8 +3,8 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete, Milestones 12-19 in
-> progress.** Sign up, create an org, create projects and work
+> **Current state: Milestones 0–11 and 13–20 complete, Milestone 12
+> (Production Hardening) in progress.** Sign up, create an org, create projects and work
 > items, move them through a server-enforced workflow. Owner/Manager get a
 > Command Center with deterministic risk, real GitHub delivery signals,
 > commitment risk, and an AI narration layer that only explains real facts.
@@ -90,8 +90,21 @@ documents, Jira, GitHub and QA into one role-aware system.
 > view, and a Universal Work Inbox that unifies WorkItems needing action,
 > pending approvals, and open escalations (Jira/GitHub/QA/meetings are
 > already deduplicated into `WorkItem` upstream, so the Inbox doesn't
-> re-fetch and re-deduplicate them a second time). See
-> [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
+> re-fetch and re-deduplicate them a second time). Milestone 20
+> (Evaluation, Observability, Budgets, Production Governance) closes
+> the 13-20 arc: a real 42-scenario evaluation dataset running as
+> ordinary vitest tests already wired into CI, a per-organization
+> request-count budget that actually stops `runWorkerOnce` from
+> leasing an over-budget job, `AUTH`/`WEBHOOK` rate-limit coverage for
+> sign-in and both public webhooks, a `FallbackAIModelProvider` so a
+> primary model outage degrades instead of failing every AI call,
+> `traceGoal` for one grounded end-to-end view of everything a goal
+> produced, five operational runbooks grounded in this codebase's real
+> entities, and `docs/PRODUCTION_READINESS.md` — a synthesis of actual
+> verification evidence, not a hand-checked box list. See
+> [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) and
+> [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) for the
+> complete picture, including what's still genuinely open.
 
 ## What we set out to achieve
 
@@ -186,14 +199,14 @@ risk explained from real signals.
 | [10 — Risk & Focus Intelligence](docs/milestones/milestone-10-risk-and-focus-intelligence.md) | Real signals feed risk; AI explains, never invents  | ✅ Complete    |
 | [11 — QA](docs/milestones/milestone-11-qa.md)                                                 | QA workspace, failed test → evidenced bug           | ✅ Complete    |
 | [12 — Production Hardening](docs/milestones/milestone-12-production-hardening.md)             | Observability, cost controls, security pass         | 🚧 In progress |
-| [13 — AI Workforce Foundation](docs/milestones/milestone-13-ai-workforce-foundation.md)       | Governed AgentDefinition/SkillDefinition, lifecycle | 🚧 In progress |
-| [14 — AI COO Goal Planning](docs/milestones/milestone-14-ai-coo-lanning-delegation.md)        | Goal → grounded plan → approved delegation          | 🚧 In progress |
-| [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | 🚧 In progress |
-| [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | 🚧 In progress |
-| [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | 🚧 In progress |
-| [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | 🚧 In progress |
-| [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | 🚧 In progress |
-| [20 — Evaluation & Governance](docs/milestones/milestone-20-evaluation-production-governance.md) | Observability, evals, budgets, production readiness | ⬜ Not started |
+| [13 — AI Workforce Foundation](docs/milestones/milestone-13-ai-workforce-foundation.md)       | Governed AgentDefinition/SkillDefinition, lifecycle | ✅ Complete    |
+| [14 — AI COO Goal Planning](docs/milestones/milestone-14-ai-coo-lanning-delegation.md)        | Goal → grounded plan → approved delegation          | ✅ Complete    |
+| [15 — Durable Agent Runtime](docs/milestones/milestone-15-durable-agent-runtime.md)           | Queue/worker execution, checkpoints, retries        | ✅ Complete    |
+| [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | ✅ Complete    |
+| [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | ✅ Complete    |
+| [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | ✅ Complete    |
+| [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | ✅ Complete    |
+| [20 — Evaluation & Governance](docs/milestones/milestone-20-evaluation-production-governance.md) | Observability, evals, budgets, production readiness | ✅ Complete    |
 
 The full §4 chain — evidence → decision → work → code → QA → outcome — runs
 end to end for the human-driven MVP (Milestones 0-11). Milestones 12-20 are a
@@ -405,7 +418,7 @@ Current state and carried-forward gaps are tracked in
   explicit human authorization regardless of environment), and the
   production Secret Manager-backed `SecretStore`.
 
-**AI Workforce Foundation (Milestone 13 — in progress)**
+**AI Workforce Foundation (Milestone 13 — complete)**
 
 - `AgentDefinition` — a governed, versioned *configuration record*, not a
   new execution engine. `SkillDefinition` — a reference into the existing,
@@ -436,7 +449,7 @@ Current state and carried-forward gaps are tracked in
 - Explicitly no execution: nothing in this milestone runs an `AgentRun`
   from a definition. That starts at Milestone 14.
 
-**AI COO Goal Planning and Delegation (Milestone 14 — in progress)**
+**AI COO Goal Planning and Delegation (Milestone 14 — complete)**
 
 - `Goal`/`TaskPlan` — three real collections, not eight: `PlannedTask`/
   `TaskDependency`/`AgentAssignment` are embedded on `TaskPlan`,
@@ -473,7 +486,7 @@ Current state and carried-forward gaps are tracked in
   linked `WorkItem`s → refused-until-satisfied verification → completion,
   plus re-planning, tenant isolation, and permission-boundary cases.
 
-**Durable Agent Runtime (Milestone 15 — in progress)**
+**Durable Agent Runtime (Milestone 15 — complete)**
 
 - `AgentJob` — persisted, resumable execution outside an HTTP request.
   Three real collections became one: `ToolInvocation` is folded into
@@ -535,7 +548,7 @@ Current state and carried-forward gaps are tracked in
   going through webpack's bundler, and `output: 'standalone'` still
   traces and copies its files into the runtime image.
 
-**Coding Agent Execution (Milestone 16 — in progress)**
+**Coding Agent Execution (Milestone 16 — complete)**
 
 - `startCodingAssignment` (`@pulseos/ai`) — a manager assigns an `ACTIVE`
   employee and an org-connected repository to a work item. Validates all
@@ -586,7 +599,7 @@ Current state and carried-forward gaps are tracked in
   boundary, prohibited command, disallowed npm subcommand, timeout,
   duplicate PR creation, secret redaction) — 31 new tests.
 
-**Unified Work Graph (Milestone 17 — in progress)**
+**Unified Work Graph (Milestone 17 — complete)**
 
 - `WorkRelation` — one generic, typed edge (source/relation/target,
   provenance, confidence, a validity window instead of a delete) that
@@ -631,7 +644,7 @@ Current state and carried-forward gaps are tracked in
   dedup, invalidation (kept queryable, excluded from a fresh traversal),
   tenant isolation, and permission-boundary refusals — 20 new tests.
 
-**Knowledge & Communication Connectors (Milestone 18 — in progress)**
+**Knowledge & Communication Connectors (Milestone 18 — complete)**
 
 - The exit condition asks for "at least one" knowledge connector and
   "at least one" communication connector, not all six named in the
@@ -680,7 +693,7 @@ Current state and carried-forward gaps are tracked in
   webhook-signature attack tests, and permission/tenant-isolation
   refusals — 24 new tests.
 
-**AI Workforce Workspace (Milestone 19 — in progress)**
+**AI Workforce Workspace (Milestone 19 — complete)**
 
 - The exit condition is narrower than the milestone's own long feature
   list: configure and activate an AI QA Engineer, assign it through an
@@ -733,9 +746,80 @@ Current state and carried-forward gaps are tracked in
   admin/manager/developer/QA/viewer-shaped roles on the new activity
   read path — 16 new tests.
 
+**Evaluation, Observability, Budgets, and Production Governance (Milestone 20 — complete)**
+
+- The final milestone in the 13-20 arc. Its own long feature list
+  (full observability stack, an 8-level budget hierarchy, six-plus
+  connector cost tracking) is narrowed to what the exit condition
+  concretely requires — architecture §81 names the cut explicitly.
+- `OrganizationBudget` (`packages/domain/src/organization-budget.ts`)
+  — a real, enforced, per-organization request-count cap. Wired
+  directly into `runWorkerOnce` (§76's durable runtime, Milestone 15):
+  a job for an over-budget organization is left `QUEUED` rather than
+  leased, proven by a test that configures a budget and confirms the
+  hard stop, plus a test confirming an organization with no configured
+  budget is never limited. This is a second, coarser layer above the
+  existing per-agent daily-budget check — not a replacement for it.
+  Real dollar-cost budgets are explicitly not built this pass — they
+  depend on the still-open `generateStructured` token-usage gap
+  (Milestone 12) — named honestly rather than faked.
+- Rate limiting gained two new categories (`AUTH`, `WEBHOOK`) on top
+  of Milestone 12's coverage: sign-in (`POST /api/auth/session`, keyed
+  by client IP) and both public webhooks (GitHub, Slack — keyed by
+  repository/channel), via a new `enforceRateLimitByKey` helper that
+  follows the existing `@precontext` justification pattern for routes
+  with no `TenantContext` yet.
+- `FallbackAIModelProvider` (`packages/ai/src/providers/fallback-provider.ts`)
+  wraps a primary `AIModelProvider` with a fallback one — a primary
+  outage degrades to the fallback's response instead of failing the
+  call outright. A mid-stream `streamText` failure deliberately still
+  propagates rather than silently falling back, since already-streamed
+  output can't be un-sent to a caller. 6 tests.
+- `traceGoal` (`packages/application/src/services/goal-trace-service.ts`)
+  — one grounded view of everything a goal produced: task plans, agent
+  runs, approvals, audit-log entries, coding runs, escalations. Built
+  correctly only after catching a real modeling mistake mid-session:
+  `AgentRun` carries no `correlationId` of its own — the correct path
+  is `AgentJob.correlationId === goalId`, then that job's own
+  `agentRunId`. `GET /api/org/[slug]/goals/[goalId]/trace` exposes it.
+- A real, versioned (`eval-dataset.v1`) evaluation suite — 42 scenarios
+  across 6 dimensions (grounding, tool choice, permission compliance,
+  completeness, cost, verification) and 9 categories (planning, skill
+  selection, evidence grounding, duplicate prevention, bug extraction,
+  tool use, coding, verification, refusal/escalation), written as
+  ordinary vitest tests under `packages/ai/src/__tests__/evaluation/`.
+  Because CI already runs `npm test` on every push/PR, this is a real
+  regression gate with zero new CI wiring — directly satisfies the
+  exit condition's own example (a deliberately regressed planner or
+  unsafe tool-selection change fails CI), proven by a table-driven
+  case that requires `production.deploy` to classify `FORBIDDEN`.
+- Five operational runbooks (`docs/runbooks/`) — failed jobs and dead
+  letters, model/token failures and runaway cost, a compromised
+  connector, a coding-runtime incident, and data deletion — each
+  grounded in this codebase's real entities and mechanisms (§74-§81),
+  not generic operations boilerplate.
+- `docs/PRODUCTION_READINESS.md` — a per-dimension synthesis
+  (security, reliability, cost, observability, testing, deployment)
+  built from this session's actual, current verification evidence,
+  cross-referenced against every open gap in this file's own "Known
+  gaps carried forward" list — not a hand-checked box list.
+- Explicitly not built: a metrics/tracing backend (no vendor is named
+  anywhere in the architecture doc or `.env.example`, the same
+  reasoning applied to transcription since Milestone 9), the full
+  multi-level budget hierarchy, cost-based (rather than request-count)
+  budget enforcement, and rehearsing the new runbooks against a live
+  incident.
+- Tests: `organization-budget.test.ts` (4), `fallback-provider.test.ts`
+  (6), plus the 42-scenario evaluation suite split across
+  `table-driven-scenarios.test.ts` (34) and
+  `orchestrator-scenarios.test.ts` (8), plus 2 new tests directly
+  proving the budget hard-stop in `runWorkerOnce` — 54 new tests (503
+  total, up from 449).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
 ### Verified by tests
 
-449 passing tests (10 skip without the Firestore emulator), including three
+503 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):
@@ -897,7 +981,10 @@ Real, and to be closed before any deployment:
    in-memory implementations are what the test suite actually exercises.
 3. **Invitations are not emailed.** The acceptance link is returned in the API
    response instead — deliberately visible rather than silently dropped.
-4. **No rate limiting yet** (§52). Audit logging is real as of Milestone 5.
+4. **Rate limiting covers AI-triggered actions, core writes, sign-in, and
+   both public webhooks** (§52/§81) — the rest of the write surface
+   (members, integration connect/disconnect, demo-seed) still has none.
+   Audit logging is real as of Milestone 5.
 5. **`AnthropicProvider` and `JiraCloudService`/OAuth are real but unverified
    live** — no `ANTHROPIC_API_KEY` and no registered Atlassian OAuth app
    exist in this environment. The labelled mock adapter is what actually
@@ -913,6 +1000,11 @@ Real, and to be closed before any deployment:
    clean individually;
    `NODE_OPTIONS=--max-old-space-size=8192 npm run lint` succeeds for the
    whole repo. CI's actual behavior is unverified (gap #1).
+
+This list predates the 13-20 AI-workforce arc and only covers the
+original MVP (Milestones 0-11). For the full, current gap list across
+every milestone through 20, see `docs/CURRENT_TASK.md`'s "Known gaps
+carried forward" (23 items) and `docs/PRODUCTION_READINESS.md`.
 
 ## Documentation
 

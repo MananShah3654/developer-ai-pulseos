@@ -6,6 +6,7 @@ import type {
   GitHubRepositories,
   GoalRepositories,
   IntegrationRepositories,
+  OrganizationBudgetRepository,
 } from '@pulseos/database';
 import type { AiRepositories } from '@pulseos/database';
 import type { WorkRepositories } from '@pulseos/database';
@@ -15,6 +16,7 @@ import {
   type AgentJob,
   failAgentJobAttempt,
   isEligibleToLease,
+  isOrganizationBudgetExceeded,
   leaseAgentJob,
   recordAgentJobCheckpoint,
   succeedAgentJob,
@@ -51,6 +53,7 @@ export interface AgentJobRuntimeDeps {
   readonly codingRuns: CodingRunRepository;
   readonly codingRuntime: CodingRuntimeProvider;
   readonly storage: ObjectStorage;
+  readonly organizationBudgets: OrganizationBudgetRepository;
   readonly clock: Clock;
   readonly ids: IdGenerator;
 }
@@ -108,6 +111,18 @@ async function isWithinDailyBudget(
   return recentCount < limit;
 }
 
+/** The organization-level hard-stop (§81, Milestone 20) — one level above the per-agent check above. Counts every job created this calendar month, regardless of which employee it belongs to. */
+async function isWithinOrganizationBudget(deps: AgentJobRuntimeDeps, ctx: TenantContext, now: Date): Promise<boolean> {
+  const budget = await deps.organizationBudgets.findByOrganization(ctx);
+  if (budget === null || budget.maxRequestsPerMonth === null) return true;
+
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const allJobs = await deps.agentJobs.listByOrganization(ctx);
+  const requestsThisMonth = allJobs.filter((job) => job.createdAt.getTime() >= monthStart.getTime()).length;
+
+  return !isOrganizationBudgetExceeded(budget, requestsThisMonth);
+}
+
 /**
  * Leases and runs at most one eligible job. Call this repeatedly (a poll
  * loop, or once per Cloud Tasks push) — it returns `null` when nothing is
@@ -123,6 +138,10 @@ export async function runWorkerOnce(
   if (candidate === undefined || !isEligibleToLease(candidate, now)) return null;
 
   const ctx = systemContextForJob(candidate);
+
+  if (!(await isWithinOrganizationBudget(deps, ctx, now))) {
+    return null; // stays QUEUED — tried again next month, or once the budget is raised
+  }
 
   const agentDefinitionId = candidate.payload['agentDefinitionId'];
   if (typeof agentDefinitionId === 'string' && !(await isWithinDailyBudget(deps, ctx, agentDefinitionId, now))) {

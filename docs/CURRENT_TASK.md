@@ -2,29 +2,33 @@
 
 ## Module
 
-Milestone 12 — Production Hardening (in progress), Milestone 13 — AI
-Workforce Foundation (in progress), Milestone 14 — AI COO Goal Planning
-and Delegation (in progress), Milestone 15 — Durable Agent Runtime (in
-progress), Milestone 16 — Coding Agent Execution and Pull Request
-Delivery (in progress), Milestone 17 — Unified Work Graph (in progress),
-Milestone 18 — Knowledge and Communication Connectors (in progress),
-Milestone 19 — AI Workforce Workspace (in progress) — the 13-20 AI
-workforce arc is being worked through continuously, one milestone at a
-time, per explicit user instruction not to pause between them.
+Milestone 12 — Production Hardening (in progress; real open items, see
+"Known gaps carried forward"), Milestones 13-20 (the second "AI
+workforce" arc: AI Workforce Foundation, AI COO Goal Planning and
+Delegation, Durable Agent Runtime, Coding Agent Execution and Pull
+Request Delivery, Unified Work Graph, Knowledge and Communication
+Connectors, AI Workforce Workspace, Evaluation/Observability/Budgets/
+Production Governance) — all eight **complete** as of this session,
+worked through continuously, one milestone at a time, per explicit user
+instruction not to pause between them.
 
 ## Goal
 
-All eight in progress. See `docs/milestones/milestone-12-production-hardening.md`,
+Milestone 12 still open (see gaps). Milestones 13-20 all complete. See
+`docs/milestones/milestone-12-production-hardening.md`,
 `milestone-13-ai-workforce-foundation.md`,
 `milestone-14-ai-coo-lanning-delegation.md`,
 `milestone-15-durable-agent-runtime.md`,
 `milestone-16-coding-agent-execution.md`,
 `milestone-17-unified-work-graph.md`,
-`milestone-18-knowledge-communication-connectors.md`, and
-`milestone-19-ai-workforce-workspace.md`. Milestones 13-20 are a second
-arc layered on top of the 0-12 MVP — see the milestone table in
-`README.md` for the full list and dependency order. Built one
-at a time (architecture §73); 20 remains.
+`milestone-18-knowledge-communication-connectors.md`,
+`milestone-19-ai-workforce-workspace.md`, and
+`milestone-20-evaluation-production-governance.md`. Milestones 13-20
+were a second arc layered on top of the 0-12 MVP — see the milestone
+table in `README.md` for the full list and dependency order. Built one
+at a time (architecture §73); the arc is now closed. See
+`docs/PRODUCTION_READINESS.md` for the cross-cutting readiness synthesis
+this final milestone produced.
 
 ## Already Done
 
@@ -879,6 +883,124 @@ Not yet done for Milestone 19:
 - No dedicated route-level tenant-isolation suite for the one new route
   (same gap noted for Milestones 13/14/15/16/17/18).
 
+Milestone 20 — Evaluation, Observability, Budgets, Production
+Governance, work done this session (the final milestone in the 13-20
+arc):
+
+- Architecture design added first (§81, appended after §80). Names the
+  scope cut explicitly: this milestone's own long feature list (a full
+  observability/metrics stack, an 8-level budget hierarchy, cost-based
+  budget tracking) is narrowed to what its exit condition concretely
+  requires.
+- `OrganizationBudget` (`packages/domain/src/organization-budget.ts`)
+  — `setOrganizationBudget`/`isOrganizationBudgetExceeded`, a
+  request-count cap. Repository ports + in-memory/Firestore
+  implementations
+  (`packages/database/src/repositories/organization-budget-ports.ts`).
+  `OrganizationBudgetServiceDeps`/`getOrganizationBudget`/
+  `setOrganizationBudgetForContext`
+  (`packages/application/src/services/organization-budget-service.ts`)
+  authorize on the existing `organization.read`/`organization.manage`
+  permissions — no new permission added. `GET`/`PUT
+  /api/org/[slug]/budget` exposes it.
+- Real enforcement, not just storage: `workers/event-processing/src/agent-job-runtime.ts`'s
+  `runWorkerOnce` gained `isWithinOrganizationBudget`, checked right
+  after `isEligibleToLease` and before the existing per-agent
+  daily-budget check — an over-budget organization's job stays
+  `QUEUED` rather than being leased. Proven by two new tests: a
+  configured budget stops an over-budget run; an organization with no
+  configured budget is never limited. `AgentJobRuntimeDeps` gained a
+  required `organizationBudgets` field — both existing test suites
+  that build this deps object
+  (`agent-job-runtime.test.ts`/`coding-run-executor.test.ts`) were
+  updated.
+- Rate limiting (`apps/web/src/server/rate-limit.ts`) gained `AUTH`
+  (10/60s, keyed by client IP) and `WEBHOOK` (120/60s, keyed by
+  repository/channel) categories, plus `enforceRateLimitByKey` for
+  routes with no `TenantContext` yet — the existing `@precontext`
+  justification pattern (already used for `listEligibleForLease`,
+  GitHub webhook org resolution). Wired into `POST
+  /api/auth/session` and `POST /api/webhooks/github` (placed after
+  signature verification, before repository lookup, so an unsigned
+  request never consumes rate-limit budget).
+- `FallbackAIModelProvider`
+  (`packages/ai/src/providers/fallback-provider.ts`) — wraps a primary
+  `AIModelProvider` with a fallback; `generateText`/`generateStructured`
+  catch a primary failure and return the fallback's result (calling an
+  optional `onFallback` hook); `streamText` only falls back before
+  yielding anything — a mid-stream failure propagates, since
+  already-streamed output can't be un-sent. 6 tests. Required adding
+  `@pulseos/integrations-coding-runtime` as an explicit dependency to
+  `packages/ai/package.json` — a real correctness gap caught while
+  authoring this milestone's test file (it was previously resolving
+  only via npm workspace hoisting, not a declared dependency).
+- `traceGoal`
+  (`packages/application/src/services/goal-trace-service.ts`) —
+  authorizes on the existing `goal.read`, returns one `GoalTrace`
+  (task plans, agent runs, approvals, audit-log entries, coding runs,
+  escalations) for a goal. The first draft incorrectly assumed
+  `AgentRun` carries its own `correlationId`; it doesn't — only
+  `AgentJob`/`Approval`/`AuditLogEntry` do. Corrected to resolve via
+  `AgentJob.correlationId === goalId` first, then that job's own
+  `agentRunId`. `GET /api/org/[slug]/goals/[goalId]/trace` exposes it.
+- A real, versioned (`eval-dataset.v1`) evaluation suite
+  (`packages/ai/src/evaluation/`: `types.ts`, `scorer.ts`) — 6
+  dimensions (grounding, tool choice, permission compliance,
+  completeness, cost, verification), 9 categories (planning, skill
+  selection, evidence grounding, duplicate prevention, bug extraction,
+  tool use, coding, verification, refusal/escalation). Expressed as
+  ordinary vitest tests: `table-driven-scenarios.test.ts` (34 —
+  `classifyAction`, `ALLOWED_COMMANDS`, `containsLikelySecret`,
+  `WorkItem`/`CodingRun`/`AgentJob` transition-table refusals,
+  `findDuplicateCandidates`) and `orchestrator-scenarios.test.ts` (8 —
+  real `proposeGoalPlan`/`proposeBugFromQaReport` calls). 42 scenarios
+  total, exceeding the milestone's own 30-50 requirement. Because CI
+  already runs `npm test` on every push/PR, this is a real regression
+  gate with zero new CI wiring — a table-driven case requiring
+  `production.deploy` to classify `FORBIDDEN` directly satisfies the
+  exit condition's own literal example.
+- Five runbooks (`docs/runbooks/`): failed jobs and dead letters,
+  model/token failures and runaway cost, a compromised connector, a
+  coding-runtime incident, and data deletion — each grounded in this
+  codebase's real entity names and mechanisms (§74-§81), naming real
+  gaps (no self-service org-delete, no container sandbox) honestly
+  rather than assuming them solved.
+- `docs/PRODUCTION_READINESS.md` — a per-dimension synthesis (security,
+  reliability, cost, observability, testing, deployment) built from
+  this session's actual verification evidence (503 passing tests, 0
+  typecheck errors, lint/build results), cross-referenced against this
+  file's own "Known gaps carried forward" list.
+- Tests: `organization-budget.test.ts` (4), `fallback-provider.test.ts`
+  (6), `table-driven-scenarios.test.ts` (34),
+  `orchestrator-scenarios.test.ts` (8), plus 2 new
+  `agent-job-runtime.test.ts` cases proving the budget hard-stop — 54
+  new tests (503 total, up from 449).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass (test: 503
+  passed, 0 failed, 10 skipped; typecheck: 0 `error TS` in raw output,
+  not just exit code).
+
+Not yet done for Milestone 20:
+
+- Cost-based (dollar-amount) budget enforcement — blocked on the
+  still-open `generateStructured` token-usage gap (Milestone 12); a
+  request-count cap is the real, honest substitute this milestone
+  ships instead.
+- The full multi-level (org → team → employee → goal) budget
+  hierarchy some milestone specs describe — a single
+  per-organization request-count cap is what's real today.
+- A metrics/tracing backend (Prometheus, OpenTelemetry, Cloud
+  Monitoring, or equivalent) — no vendor is named anywhere in the
+  architecture doc or `.env.example`, the same "don't invent an
+  unscaffolded integration" reasoning already applied to
+  transcription (gap #6). `AuditLogEntry` plus the new runbooks are
+  what exists today.
+- The new runbooks have not been rehearsed against a live incident in
+  this environment — a tabletop read-through, not a drill.
+- No dedicated route-level tenant-isolation suite for the two new
+  routes (same gap noted for Milestones 13-19).
+- Not clicked through in a signed-in browser session (same
+  pre-existing Java/emulator gap, gap #2).
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
@@ -901,19 +1023,33 @@ Not yet done for Milestone 19:
   has its own standalone deps type instead. Do not fold agent-activity
   reads into the shared type without checking every lifecycle call site
   first.
+- `AgentJobRuntimeDeps`/`OrganizationBudgetServiceDeps` (Milestone 20)
+  — the budget check is its own standalone deps type
+  (`organizationBudgets`, `clock`, `ids`), not folded into a wider
+  shared type; `AgentJobRuntimeDeps` did need a new required field
+  (`organizationBudgets`) since the check lives inside
+  `runWorkerOnce` itself, so both call sites that build that deps
+  object were updated deliberately, not incidentally — check both
+  again if this type changes further.
+- Production deployment, autonomous merge/deploy, and Slack/Confluence/
+  Teams/Loom/Outlook/Gmail sending (see the three items above) remain
+  untouched by Milestone 20 as well — this milestone added governance
+  *around* the existing write surface, not a new write capability.
 
 ## Next
 
-Milestone 20 — Evaluation, Production Governance: the last milestone in
-the 13-20 AI-workforce arc — real evaluation harnesses, budget/cost
-enforcement beyond the request-count check §76 already has, and
-production-readiness governance across everything Milestones 13-19
-built. Being worked immediately, per explicit instruction not to pause
-between milestones. Separately, still open: Milestone 12's full §58
-E2E/CI-automation confirmation and `generateStructured` token gap; a
-route-level tenant-isolation suite for Milestones 13/14/15/16/17/18/19;
-a jsdom/React Testing Library harness for real component/accessibility
-tests (Milestone 19's own named gap).
+The 13-20 AI-workforce arc is now complete — all eight milestones
+built, tested, and documented. Still open, carried forward from
+earlier milestones (see "Known gaps carried forward" for the full,
+current list): Milestone 12's full §58 E2E/CI-automation confirmation
+and the `generateStructured` token-usage gap (blocking real cost-based
+budgets); a route-level tenant-isolation suite for Milestones
+13-20's routes; a jsdom/React Testing Library harness for real
+component/accessibility tests (Milestone 19's own named gap); CI
+validation against `dev` rather than only `main`; and everything named
+in `docs/PRODUCTION_READINESS.md`'s per-dimension synthesis. No further
+milestone work is instructed beyond this point — next steps depend on
+user direction after reviewing the pushed result.
 
 ---
 
@@ -1067,6 +1203,24 @@ These are real and should be closed before any deployment:
     (a real, achievable addition — `jsdom` + `@testing-library/react` as
     devDependencies, a per-file `// @vitest-environment jsdom` pragma —
     not blocked by anything this environment lacks, just not done yet).
+24. **`OrganizationBudget` is request-count only, not cost-based**
+    (Milestone 20) — blocked on gap #10 (`generateStructured` reports
+    no token usage), so a real per-run dollar cost can't be computed
+    for most AI calls today. A single per-organization cap, not the
+    full multi-level (org → team → employee → goal) hierarchy some
+    milestone specs describe.
+25. **No metrics/tracing backend exists** (Milestone 20) — same "don't
+    invent an unscaffolded integration" reasoning as gap #6
+    (transcription): no vendor is named anywhere in the architecture
+    doc or `.env.example`. `AuditLogEntry` (§24) and the new runbooks
+    (`docs/runbooks/`) are the real observability surface today, not a
+    Prometheus/OpenTelemetry/Cloud-Monitoring-style stack.
+26. **The five new runbooks (Milestone 20) have not been rehearsed
+    against a live incident** in this environment — a tabletop
+    read-through of real entities and mechanisms, not a drill.
+27. **No dedicated route-level tenant-isolation suite for Milestone
+    20's two new routes** (`.../budget`, `.../goals/[goalId]/trace`) —
+    same gap noted for Milestones 13-19.
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a
@@ -1081,6 +1235,11 @@ real write capability (`createPullRequest`) plus real credential minting
 Milestone 18 added `knowledge.read`/`knowledge.manage` plus a second
 public webhook endpoint (`POST /api/webhooks/slack`) — all required human
 approval before merge (AGENT_PROTOCOL.md, architecture §68), and all were
-given this session. Milestone 12's security work overall is itself the
-security gate the milestone file describes, and should get a final human
-look before being treated as fully closed out.
+given this session. Milestone 20 added no new permission — `traceGoal`
+reuses `goal.read`, the budget endpoints reuse `organization.read`/
+`organization.manage` — and its rate-limit changes only add enforcement
+to two already-existing routes (`POST /api/auth/session`, `POST
+/api/webhooks/github`), not a new attack surface. Milestone 12's security
+work overall is itself the security gate the milestone file describes,
+and should get a final human look before being treated as fully closed
+out.
