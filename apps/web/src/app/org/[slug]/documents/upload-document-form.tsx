@@ -1,5 +1,6 @@
 'use client';
 
+import { CheckCircle2, UploadCloud } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -66,30 +67,37 @@ export function UploadDocumentForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
+      <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
         {projects.length > 0 && (
-          <select
-            value={projectId}
-            onChange={(event) => setProjectId(event.target.value)}
-            className="border-input h-9 rounded-md border px-3 text-sm"
-          >
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </select>
+          <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+            Project
+            <select
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+              className="border-input h-11 min-w-[10rem] rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
+            >
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
 
-        <input
-          type="file"
-          name="file"
-          required
-          accept=".pdf,.txt,.png,.jpg,.jpeg,application/pdf,text/plain,image/png,image/jpeg"
-          className="text-sm"
-        />
+        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+          File
+          <input
+            type="file"
+            name="file"
+            required
+            accept=".pdf,.txt,.png,.jpg,.jpeg,application/pdf,text/plain,image/png,image/jpeg"
+            className="border-input h-11 rounded-xl border bg-white px-3 text-sm outline-none transition file:mr-3 file:h-full file:cursor-pointer file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:text-sm file:font-medium file:text-slate-700 focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
+          />
+        </label>
 
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending} className="h-11 rounded-xl">
+          <UploadCloud className="size-4" />
           {pending ? 'Processing…' : 'Upload'}
         </Button>
       </form>
@@ -101,19 +109,24 @@ export function UploadDocumentForm({
       )}
 
       {result !== null && (
-        <div className="rounded-md border p-4 text-sm">
+        <div className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 text-sm">
           {result.document.status === 'FAILED' ? (
             <p className="text-destructive">
               Processing failed: {result.document.errorMessage ?? 'unknown error'}
             </p>
           ) : (
-            <>
-              <p>{result.extraction?.summary ?? 'No summary produced.'}</p>
-              <p className="text-muted-foreground mt-2 text-xs">
-                {result.extraction?.itemCount ?? 0} item(s) extracted, {result.approvalCount}{' '}
-                proposal(s) waiting for review.
-              </p>
-            </>
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+              <div>
+                <p className="text-slate-800">
+                  {result.extraction?.summary ?? 'No summary produced.'}
+                </p>
+                <p className="mt-2 text-xs text-slate-500">
+                  {result.extraction?.itemCount ?? 0} item(s) extracted, {result.approvalCount}{' '}
+                  proposal(s) waiting for review.
+                </p>
+              </div>
+            </div>
           )}
         </div>
       )}

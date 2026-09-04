@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown, ChevronUp, MessageCircleQuestion, ShieldCheck, Wrench } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -45,17 +46,20 @@ export function AskAiForm({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <form onSubmit={handleSubmit} className="flex gap-2">
-        <input
-          type="text"
-          required
-          placeholder="What's blocked? Who's overloaded? What's at risk?"
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          className="border-input h-10 flex-1 rounded-md border px-3 text-sm"
-        />
-        <Button type="submit" disabled={pending}>
+    <section className="shell-panel space-y-5 p-6">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <MessageCircleQuestion className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            required
+            placeholder="What's blocked? Who's overloaded? What's at risk?"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            className="border-input h-11 w-full rounded-xl border bg-white pr-3 pl-9 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
+          />
+        </div>
+        <Button type="submit" className="h-11 rounded-xl" disabled={pending}>
           {pending ? 'Asking…' : 'Ask'}
         </Button>
       </form>
@@ -66,35 +70,56 @@ export function AskAiForm({ slug }: { slug: string }) {
         </p>
       )}
 
+      {result === null && !pending && error === null && (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 px-4 py-6 text-sm text-slate-600">
+          Ask a question above to get an answer grounded in your organization&apos;s real data —
+          no invented facts, every claim traces to an audited tool call.
+        </div>
+      )}
+
       {result !== null && (
-        <div className="flex flex-col gap-3 rounded-md border p-4">
-          <p className="text-sm whitespace-pre-wrap">{result.answer ?? '(no answer)'}</p>
+        <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white/80 p-5">
+          <div className="eyebrow">
+            <ShieldCheck className="size-4" />
+            Grounded in real data
+          </div>
+
+          <p className="text-sm leading-6 whitespace-pre-wrap text-slate-800">
+            {result.answer ?? '(no answer)'}
+          </p>
 
           <button
             type="button"
             onClick={() => setShowTrail((value) => !value)}
-            className="text-muted-foreground w-fit text-xs underline underline-offset-4"
+            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
           >
+            {showTrail ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
             {showTrail ? 'Hide' : 'Show'} audit trail (run {result.agentRunId})
           </button>
 
           {showTrail && (
-            <ol className="text-muted-foreground flex flex-col gap-1 text-xs">
+            <div className="space-y-3 border-t border-slate-200/80 pt-4">
               {result.steps.map((step, index) => (
-                <li key={`${step.step}-${index}`}>
-                  <span className="font-medium">{step.step}</span> — {step.summary}
-                </li>
+                <div key={`${step.step}-${index}`}>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {step.step}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-700">{step.summary}</p>
+                </div>
               ))}
               {result.actions.map((action, index) => (
-                <li key={`${action.toolName}-${index}`}>
-                  Tool call: <span className="font-medium">{action.toolName}</span> →{' '}
-                  {action.result}
-                </li>
+                <div key={`${action.toolName}-${index}`} className="flex items-start gap-2">
+                  <Wrench className="mt-0.5 size-3.5 shrink-0 text-slate-400" />
+                  <p className="text-sm text-slate-700">
+                    <span className="font-medium text-slate-900">{action.toolName}</span> →{' '}
+                    {action.result}
+                  </p>
+                </div>
               ))}
-            </ol>
+            </div>
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }

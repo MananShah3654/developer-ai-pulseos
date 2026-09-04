@@ -1,3 +1,5 @@
+import { Sparkles } from 'lucide-react';
+
 import { AskAiForm } from './ask-ai-form';
 
 export const dynamic = 'force-dynamic';
@@ -15,14 +17,22 @@ export default async function AskAiPage({ params }: { params: Promise<{ slug: st
   const { slug } = await params;
 
   return (
-    <main className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Ask the company</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Grounded in your organization&apos;s real work — every answer traces back to an audited
-          tool call.
-        </p>
-      </div>
+    <main className="flex flex-col gap-8">
+      <section className="shell-panel-strong space-y-4 p-8">
+        <div className="eyebrow">
+          <Sparkles className="size-4" />
+          Grounded Q&amp;A
+        </div>
+        <div className="space-y-3">
+          <h1 className="text-4xl font-semibold tracking-tight text-balance text-slate-950">
+            Ask the company
+          </h1>
+          <p className="max-w-2xl text-base leading-7 text-slate-600">
+            Grounded in your organization&apos;s real work — every answer traces back to an
+            audited tool call.
+          </p>
+        </div>
+      </section>
 
       <AskAiForm slug={slug} />
     </main>

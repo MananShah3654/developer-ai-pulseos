@@ -47,7 +47,13 @@ export function TrackRepositoryButton({
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button type="button" size="sm" onClick={handleTrack} disabled={pending}>
+      <Button
+        type="button"
+        size="sm"
+        onClick={handleTrack}
+        disabled={pending}
+        className="rounded-xl"
+      >
         {pending ? 'Tracking…' : 'Track'}
       </Button>
       {error !== null && (

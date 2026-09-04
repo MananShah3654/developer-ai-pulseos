@@ -1,5 +1,6 @@
 'use client';
 
+import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -41,14 +42,15 @@ export function NewProjectForm({ slug }: { slug: string }) {
 
   if (!open) {
     return (
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button className="h-10 rounded-xl" onClick={() => setOpen(true)}>
+        <Plus className="size-4" />
         New project
       </Button>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
+    <form onSubmit={handleSubmit} className="flex flex-wrap items-start gap-2">
       <input
         required
         minLength={2}
@@ -56,10 +58,10 @@ export function NewProjectForm({ slug }: { slug: string }) {
         placeholder="Project name"
         value={name}
         onChange={(event) => setName(event.target.value)}
-        className="border-input h-8 min-w-56 rounded-md border px-2 text-sm"
+        className="border-input h-10 min-w-56 rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
       />
 
-      <Button type="submit" size="sm" disabled={pending}>
+      <Button type="submit" className="h-10 rounded-xl" disabled={pending}>
         {pending ? 'Creating…' : 'Create'}
       </Button>
 

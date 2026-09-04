@@ -1,5 +1,6 @@
 import { listApprovals } from '@pulseos/ai';
 import type { Approval } from '@pulseos/domain';
+import { CheckCircle2, ClipboardCheck, History, ShieldCheck, XCircle } from 'lucide-react';
 
 import { getServiceDeps } from '@/server/deps';
 import { requireTenantContext } from '@/server/request-context';
@@ -20,27 +21,64 @@ export default async function ApprovalsPage({ params }: { params: Promise<{ slug
 
   return (
     <main className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Approvals</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Every write the AI proposes waits here until a human decides (§22, §23).
-        </p>
-      </div>
+      <section className="shell-panel-strong space-y-4 p-8">
+        <div className="eyebrow">
+          <ShieldCheck className="size-4" />
+          Human review gate
+        </div>
+        <div className="space-y-3">
+          <h1 className="text-4xl font-semibold tracking-tight text-balance text-slate-950">
+            Approvals
+          </h1>
+          <p className="max-w-2xl text-base leading-7 text-slate-600">
+            Every write the AI proposes waits here until a human decides (§22, §23).
+          </p>
+        </div>
+      </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Pending</h2>
+      <section className="shell-panel p-6">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ClipboardCheck className="size-5 text-sky-700" />
+            <h2 className="text-xl font-semibold text-slate-950">Pending</h2>
+          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+            {pending.length} waiting
+          </span>
+        </div>
 
         {pending.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Nothing is waiting on you.</p>
+          <p className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 px-4 py-6 text-sm text-slate-600">
+            Nothing is waiting on you.
+          </p>
         ) : (
-          <ul className="divide-y rounded-md border text-sm">
+          <ul className="mt-5 space-y-3">
             {pending.map((approval) => (
-              <li key={approval.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                <div>
-                  <p className="font-medium">{approval.actionType}</p>
-                  <p className="text-muted-foreground text-xs">{describeApproval(approval)}</p>
+              <li
+                key={approval.id}
+                className="rounded-2xl border border-slate-200/80 bg-white/80 p-4"
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 space-y-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Action
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">
+                        {approval.actionType}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Details
+                      </p>
+                      <p className="mt-1 text-sm text-slate-700">{describeApproval(approval)}</p>
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    <ApprovalActions slug={slug} approvalId={approval.id} />
+                  </div>
                 </div>
-                <ApprovalActions slug={slug} approvalId={approval.id} />
               </li>
             ))}
           </ul>
@@ -48,19 +86,47 @@ export default async function ApprovalsPage({ params }: { params: Promise<{ slug
       </section>
 
       {resolved.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-medium">History</h2>
-          <ul className="divide-y rounded-md border text-sm">
+        <section className="shell-panel p-6">
+          <div className="flex items-center gap-2">
+            <History className="size-5 text-slate-500" />
+            <h2 className="text-xl font-semibold text-slate-950">History</h2>
+          </div>
+
+          <ul className="mt-5 space-y-3">
             {resolved.map((approval) => (
-              <li key={approval.id} className="flex items-center justify-between gap-4 px-4 py-2">
-                <div>
-                  <p>{approval.actionType}</p>
-                  <p className="text-muted-foreground text-xs">{describeApproval(approval)}</p>
+              <li
+                key={approval.id}
+                className="rounded-2xl border border-slate-200/80 bg-white/60 p-4"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 space-y-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Action
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">
+                        {approval.actionType}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Details
+                      </p>
+                      <p className="mt-1 text-sm text-slate-700">{describeApproval(approval)}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${statusTone(approval.status)}`}
+                  >
+                    {approval.status === 'APPROVED' ? (
+                      <CheckCircle2 className="size-3.5" />
+                    ) : approval.status === 'REJECTED' ? (
+                      <XCircle className="size-3.5" />
+                    ) : null}
+                    {approval.status}
+                    {approval.executedAt !== null && ' · executed'}
+                  </span>
                 </div>
-                <span className="text-muted-foreground shrink-0 text-xs">
-                  {approval.status}
-                  {approval.executedAt !== null && ' · executed'}
-                </span>
               </li>
             ))}
           </ul>
@@ -68,6 +134,13 @@ export default async function ApprovalsPage({ params }: { params: Promise<{ slug
       )}
     </main>
   );
+}
+
+function statusTone(status: Approval['status']): string {
+  if (status === 'APPROVED') return 'bg-emerald-50 text-emerald-700';
+  if (status === 'REJECTED') return 'bg-rose-50 text-rose-700';
+
+  return 'bg-slate-100 text-slate-600';
 }
 
 function describeApproval(approval: Approval): string {

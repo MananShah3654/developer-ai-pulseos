@@ -52,13 +52,13 @@ export function InviteForm({ slug }: { slug: string }) {
           placeholder="person@example.com"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className="border-input h-9 min-w-56 flex-1 rounded-md border px-3 text-sm"
+          className="border-input h-11 min-w-56 flex-1 rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
         />
 
         <select
           value={role}
           onChange={(event) => setRole(event.target.value)}
-          className="border-input h-9 rounded-md border px-3 text-sm"
+          className="border-input h-11 rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
         >
           {ROLES.map((value) => (
             <option key={value} value={value}>
@@ -67,7 +67,7 @@ export function InviteForm({ slug }: { slug: string }) {
           ))}
         </select>
 
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" className="h-11 rounded-xl" disabled={pending}>
           {pending ? 'Inviting…' : 'Invite'}
         </Button>
       </div>

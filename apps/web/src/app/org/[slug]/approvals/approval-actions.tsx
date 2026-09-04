@@ -1,5 +1,6 @@
 'use client';
 
+import { Check, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -34,23 +35,27 @@ export function ApprovalActions({ slug, approvalId }: { slug: string; approvalId
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-end gap-2">
       <div className="flex gap-2">
         <Button
           type="button"
           size="sm"
+          className="rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
           onClick={() => decide('APPROVE')}
           disabled={pending !== null}
         >
+          <Check className="size-4" />
           {pending === 'APPROVE' ? 'Approving…' : 'Approve'}
         </Button>
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="destructive"
+          className="rounded-xl"
           onClick={() => decide('REJECT')}
           disabled={pending !== null}
         >
+          <X className="size-4" />
           {pending === 'REJECT' ? 'Rejecting…' : 'Reject'}
         </Button>
       </div>

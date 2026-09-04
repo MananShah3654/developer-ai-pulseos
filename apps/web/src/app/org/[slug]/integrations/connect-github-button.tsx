@@ -1,5 +1,6 @@
 'use client';
 
+import { GitFork } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -38,7 +39,8 @@ export function ConnectGitHubButton({ slug }: { slug: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button type="button" onClick={handleConnect} disabled={pending}>
+      <Button type="button" onClick={handleConnect} disabled={pending} className="rounded-xl">
+        <GitFork className="size-4" />
         {pending ? 'Connecting…' : 'Connect GitHub'}
       </Button>
       {error !== null && (

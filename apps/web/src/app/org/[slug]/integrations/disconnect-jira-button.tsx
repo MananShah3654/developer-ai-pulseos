@@ -31,7 +31,14 @@ export function DisconnectJiraButton({ slug }: { slug: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button type="button" variant="outline" size="sm" onClick={handleDisconnect} disabled={pending}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={handleDisconnect}
+        disabled={pending}
+        className="rounded-xl bg-white"
+      >
         {pending ? 'Disconnecting…' : 'Disconnect'}
       </Button>
       {error !== null && (

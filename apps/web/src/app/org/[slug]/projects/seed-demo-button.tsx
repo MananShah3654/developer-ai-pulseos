@@ -1,5 +1,6 @@
 'use client';
 
+import { Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -39,7 +40,8 @@ export function SeedDemoButton({ slug }: { slug: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button variant="outline" size="sm" onClick={handleClick} disabled={pending}>
+      <Button variant="outline" className="h-9 rounded-xl bg-white" onClick={handleClick} disabled={pending}>
+        <Sparkles className="size-4" />
         {pending ? 'Adding demo data…' : 'Add demo data'}
       </Button>
 

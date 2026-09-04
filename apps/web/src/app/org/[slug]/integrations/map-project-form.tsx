@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowRightLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -46,34 +47,43 @@ export function MapProjectForm({
 
   if (projects.length === 0) {
     return (
-      <p className="text-muted-foreground text-sm">Create a project before mapping it to Jira.</p>
+      <p className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 px-4 py-6 text-sm text-slate-600">
+        Create a project before mapping it to Jira.
+      </p>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
-      <select
-        value={projectId}
-        onChange={(event) => setProjectId(event.target.value)}
-        className="border-input h-9 rounded-md border px-3 text-sm"
-      >
-        {projects.map((project) => (
-          <option key={project.id} value={project.id}>
-            {project.name}
-          </option>
-        ))}
-      </select>
+    <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
+      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+        Project
+        <select
+          value={projectId}
+          onChange={(event) => setProjectId(event.target.value)}
+          className="border-input h-11 min-w-[10rem] rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
+        >
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </select>
+      </label>
 
-      <input
-        type="text"
-        required
-        placeholder="Jira project key, e.g. JHAX"
-        value={jiraProjectKey}
-        onChange={(event) => setJiraProjectKey(event.target.value.toUpperCase())}
-        className="border-input h-9 rounded-md border px-3 text-sm"
-      />
+      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+        Jira project key
+        <input
+          type="text"
+          required
+          placeholder="e.g. JHAX"
+          value={jiraProjectKey}
+          onChange={(event) => setJiraProjectKey(event.target.value.toUpperCase())}
+          className="border-input h-11 rounded-xl border bg-white px-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
+        />
+      </label>
 
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" disabled={pending} className="h-11 rounded-xl">
+        <ArrowRightLeft className="size-4" />
         {pending ? 'Mapping…' : 'Map project'}
       </Button>
 
