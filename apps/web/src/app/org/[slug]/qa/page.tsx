@@ -1,4 +1,4 @@
-import { listProjects, listRequirementsForProject, listWorkItems } from '@pulseos/application';
+import { listCodingRunsForWorkItem, listProjects, listRequirementsForProject, listWorkItems } from '@pulseos/application';
 import { can } from '@pulseos/auth';
 import { allowedTransitionsFrom } from '@pulseos/domain';
 
@@ -50,6 +50,26 @@ export default async function QaWorkspacePage({ params }: { params: Promise<{ sl
       )
     : {};
 
+  // "Current agent activity" and "expected completion proof" for a task
+  // an AI employee is working (§80, Milestone 19) — a real coding run's
+  // live status, not just the final PR link `externalLinks` already
+  // shows once one exists.
+  const codingRunsByWorkItem = can(ctx, 'agent.read')
+    ? Object.fromEntries(
+        await Promise.all(
+          items.map(async (item) => [
+            item.id,
+            (await listCodingRunsForWorkItem(deps, ctx, item.id)).map((run) => ({
+              id: run.id,
+              status: run.status,
+              pullRequestUrl: run.pullRequestUrl,
+              updatedAt: run.updatedAt.toISOString(),
+            })),
+          ]),
+        ),
+      )
+    : {};
+
   return (
     <QaWorkspace
       slug={slug}
@@ -57,6 +77,7 @@ export default async function QaWorkspacePage({ params }: { params: Promise<{ sl
       canSuggestTests={can(ctx, 'ai.query')}
       canChangeStatus={can(ctx, 'work.change_status')}
       requirementsByProject={requirementsByProject}
+      codingRunsByWorkItem={codingRunsByWorkItem}
       items={items.map((item) => ({
         id: item.id,
         title: item.title,

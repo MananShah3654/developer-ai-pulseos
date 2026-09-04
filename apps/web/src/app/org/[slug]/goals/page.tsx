@@ -1,4 +1,4 @@
-import { listEscalations, listGoals, listProjects, listTaskPlans } from '@pulseos/application';
+import { listAgentDefinitions, listEscalations, listGoals, listProjects, listTaskPlans } from '@pulseos/application';
 import { can } from '@pulseos/auth';
 
 import { getServiceDeps } from '@/server/deps';
@@ -20,11 +20,13 @@ export default async function GoalsPage({ params }: { params: Promise<{ slug: st
   const { ctx } = await requireTenantContext(slug);
   const deps = getServiceDeps();
 
-  const [goals, escalations, projects] = await Promise.all([
+  const [goals, escalations, projects, agentDefinitions] = await Promise.all([
     listGoals(deps, ctx),
     listEscalations(deps, ctx, 'OPEN'),
     can(ctx, 'project.read') ? listProjects(deps, ctx) : Promise.resolve([]),
+    can(ctx, 'agent.read') ? listAgentDefinitions(deps, ctx) : Promise.resolve([]),
   ]);
+  const agentNamesById = Object.fromEntries(agentDefinitions.map((agent) => [agent.id, agent.name]));
 
   const plansByGoal = Object.fromEntries(
     await Promise.all(
@@ -61,6 +63,7 @@ export default async function GoalsPage({ params }: { params: Promise<{ slug: st
         verificationCriteria: goal.verificationCriteria,
       }))}
       plansByGoal={plansByGoal}
+      agentNamesById={agentNamesById}
       escalations={escalations.map((escalation) => ({
         id: escalation.id,
         goalId: escalation.goalId,

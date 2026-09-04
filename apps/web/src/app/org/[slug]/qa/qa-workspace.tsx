@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { codingRunStatusLabel, workforceStatusClassName, type CodingRunStatus } from '@/lib/workforce-status';
 
 export interface QaAcceptanceCriterion {
   id: string;
@@ -116,12 +117,20 @@ const BUCKETS = [
  * that surfaces requirement/acceptance-criteria/evidence/PR context inline
  * so a tester never has to leave the flow to report a failure.
  */
+export interface QaCodingRun {
+  id: string;
+  status: 'PENDING' | 'PROVISIONING' | 'RUNNING' | 'AWAITING_APPROVAL' | 'PR_PROPOSED' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT';
+  pullRequestUrl: string | null;
+  updatedAt: string;
+}
+
 export function QaWorkspace({
   slug,
   canReportBug,
   canSuggestTests,
   canChangeStatus,
   requirementsByProject,
+  codingRunsByWorkItem,
   items,
 }: {
   slug: string;
@@ -129,6 +138,7 @@ export function QaWorkspace({
   canSuggestTests: boolean;
   canChangeStatus: boolean;
   requirementsByProject: Record<string, QaRequirement[]>;
+  codingRunsByWorkItem: Record<string, QaCodingRun[]>;
   items: QaItem[];
 }) {
   const [activeBucket, setActiveBucket] = useState<(typeof BUCKETS)[number]['key']>('ready');
@@ -251,6 +261,7 @@ export function QaWorkspace({
               slug={slug}
               item={selected}
               requirements={requirementsByProject[selected.projectId] ?? []}
+              codingRuns={codingRunsByWorkItem[selected.id] ?? []}
               canReportBug={canReportBug}
               canSuggestTests={canSuggestTests}
               canChangeStatus={canChangeStatus}
@@ -266,6 +277,7 @@ function TaskDetail({
   slug,
   item,
   requirements,
+  codingRuns,
   canReportBug,
   canSuggestTests,
   canChangeStatus,
@@ -273,6 +285,7 @@ function TaskDetail({
   slug: string;
   item: QaItem;
   requirements: QaRequirement[];
+  codingRuns: QaCodingRun[];
   canReportBug: boolean;
   canSuggestTests: boolean;
   canChangeStatus: boolean;
@@ -468,6 +481,32 @@ function TaskDetail({
             </div>
           )}
         </Panel>
+
+        {codingRuns.length > 0 && (
+          <Panel title="AI employee activity">
+            <div className="space-y-2">
+              {codingRuns.map((run) => {
+                const label = codingRunStatusLabel(run.status as CodingRunStatus);
+                return (
+                  <div key={run.id} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-slate-600">
+                      {run.pullRequestUrl !== null ? (
+                        <a href={run.pullRequestUrl} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
+                          Coding run — pull request
+                        </a>
+                      ) : (
+                        'Coding run in progress — expected completion proof: a pull request, once opened'
+                      )}
+                    </span>
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${workforceStatusClassName(label)}`}>
+                      {label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </Panel>
+        )}
       </div>
 
       <Panel

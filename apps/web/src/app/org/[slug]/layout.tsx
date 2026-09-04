@@ -36,6 +36,7 @@ export default async function OrganizationLayout({
     // matrix in @pulseos/auth automatically.
     items = [
       { href: `/org/${slug}`, label: 'Overview', exact: true },
+      ...(can(ctx, 'work.read') ? [{ href: `/org/${slug}/inbox`, label: 'Inbox' }] : []),
       ...(can(ctx, 'work.change_priority')
         ? [{ href: `/org/${slug}/command-center`, label: 'Command Center' }]
         : []),

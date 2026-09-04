@@ -2,9 +2,16 @@
 
 import { Bot, CheckCircle2, PauseCircle, PlayCircle, Plus, Sparkles, Wrench } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import {
+  agentJobStatusLabel,
+  codingRunStatusLabel,
+  workforceStatusClassName,
+  type AgentJobStatus,
+  type CodingRunStatus,
+} from '@/lib/workforce-status';
 
 type AgentStatus = 'DRAFT' | 'TESTING' | 'ACTIVE' | 'PAUSED' | 'RETIRED';
 type RiskCategory = 'READ_ONLY' | 'WRITE_INTERNAL' | 'WRITE_EXTERNAL';
@@ -53,6 +60,27 @@ export interface WorkforceAgent {
   budget: { maxRequestsPerDay: number | null; maxCostUsdPerMonth: number | null };
   managerId: string | null;
   allowedTransitions: AgentStatus[];
+}
+
+interface AgentActivityJob {
+  id: string;
+  jobType: string;
+  status: AgentJobStatus;
+  updatedAt: string;
+  correlationId: string;
+}
+
+interface AgentActivityCodingRun {
+  id: string;
+  status: CodingRunStatus;
+  workItemId: string;
+  pullRequestUrl: string | null;
+  updatedAt: string;
+}
+
+interface AgentActivity {
+  jobs: readonly AgentActivityJob[];
+  codingRuns: readonly AgentActivityCodingRun[];
 }
 
 const STATUS_LABEL: Record<AgentStatus, string> = {
@@ -275,6 +303,24 @@ function AgentDetail({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [skillIds, setSkillIds] = useState<string[]>([...agent.skillIds]);
+  const [activity, setActivity] = useState<AgentActivity | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetch(`/api/org/${slug}/agents/${agent.id}/activity`)
+      .then((response) => (response.ok ? (response.json() as Promise<AgentActivity>) : null))
+      .then((data) => {
+        if (!cancelled) setActivity(data);
+      })
+      .catch(() => {
+        if (!cancelled) setActivity(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, agent.id]);
 
   async function transition(status: AgentStatus) {
     setBusy(true);
@@ -424,6 +470,62 @@ function AgentDetail({
           </div>
         )}
       </Panel>
+
+      <Panel title="Current runs and history">
+        {activity === null ? (
+          <p className="text-sm text-slate-500">Loading activity…</p>
+        ) : activity.jobs.length === 0 && activity.codingRuns.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            No durable job or coding run has been assigned to this employee yet.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {activity.jobs.map((job) => {
+              const label = agentJobStatusLabel(job.status);
+              return (
+                <li
+                  key={job.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white/85 px-3 py-2 text-sm"
+                >
+                  <span className="truncate text-slate-700">{job.jobType}</span>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${workforceStatusClassName(label)}`}>
+                    {label}
+                  </span>
+                </li>
+              );
+            })}
+            {activity.codingRuns.map((run) => {
+              const label = codingRunStatusLabel(run.status);
+              return (
+                <li
+                  key={run.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white/85 px-3 py-2 text-sm"
+                >
+                  <span className="truncate text-slate-700">
+                    Coding run
+                    {run.pullRequestUrl !== null && (
+                      <>
+                        {' — '}
+                        <a
+                          href={run.pullRequestUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-sky-700 underline underline-offset-2"
+                        >
+                          pull request
+                        </a>
+                      </>
+                    )}
+                  </span>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${workforceStatusClassName(label)}`}>
+                    {label}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
     </div>
   );
 }
@@ -446,6 +548,8 @@ function CreateAgentForm({
   const [name, setName] = useState('');
   const [instructions, setInstructions] = useState('');
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [maxRequestsPerDay, setMaxRequestsPerDay] = useState('');
+  const [maxCostUsdPerMonth, setMaxCostUsdPerMonth] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -472,6 +576,10 @@ function CreateAgentForm({
         instructions,
         permissions,
         roleTemplate: templateKey.length > 0 ? templateKey : null,
+        budget: {
+          maxRequestsPerDay: maxRequestsPerDay.trim().length > 0 ? Number(maxRequestsPerDay) : null,
+          maxCostUsdPerMonth: maxCostUsdPerMonth.trim().length > 0 ? Number(maxCostUsdPerMonth) : null,
+        },
       }),
     });
 
@@ -552,6 +660,31 @@ function CreateAgentForm({
               </label>
             ))}
           </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+            Budget — max requests/day (optional)
+            <input
+              type="number"
+              min={0}
+              value={maxRequestsPerDay}
+              onChange={(event) => setMaxRequestsPerDay(event.target.value)}
+              placeholder="No limit"
+              className="border-input h-10 rounded-xl border bg-white px-3 text-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+            Budget — max cost $/month (optional)
+            <input
+              type="number"
+              min={0}
+              value={maxCostUsdPerMonth}
+              onChange={(event) => setMaxCostUsdPerMonth(event.target.value)}
+              placeholder="No limit"
+              className="border-input h-10 rounded-xl border bg-white px-3 text-sm"
+            />
+          </label>
         </div>
 
         {skillDefinitions.length === 0 && (

@@ -3,7 +3,7 @@
 Agentic AI company execution platform — connects work, people, meetings,
 documents, Jira, GitHub and QA into one role-aware system.
 
-> **Current state: Milestones 0–11 complete, Milestones 12-18 in
+> **Current state: Milestones 0–11 complete, Milestones 12-19 in
 > progress.** Sign up, create an org, create projects and work
 > items, move them through a server-enforced workflow. Owner/Manager get a
 > Command Center with deterministic risk, real GitHub delivery signals,
@@ -81,7 +81,16 @@ documents, Jira, GitHub and QA into one role-aware system.
 > never a whole tenant. A Confluence page or Slack message mentioning a
 > linked Jira issue key becomes a real `MENTIONS` edge back to the work
 > item it references. Teams/Loom/Outlook/Gmail share the same
-> abstraction, not built yet. See
+> abstraction, not built yet. Milestone 19 (AI Workforce Workspace) is
+> the first UI-focused milestone in this arc after five backend-first
+> ones (15-18) — mostly wiring already-real state onto screens: an AI
+> employee's current durable runs and coding runs on its profile, a
+> working "Resolve" action on AI COO escalations, plan task dependencies
+> and cost, live coding-run status next to QA's requirement/evidence
+> view, and a Universal Work Inbox that unifies WorkItems needing action,
+> pending approvals, and open escalations (Jira/GitHub/QA/meetings are
+> already deduplicated into `WorkItem` upstream, so the Inbox doesn't
+> re-fetch and re-deduplicate them a second time). See
 > [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for the complete list.
 
 ## What we set out to achieve
@@ -183,7 +192,7 @@ risk explained from real signals.
 | [16 — Coding Agent Execution](docs/milestones/milestone-16-coding-agent-execution.md)         | Sandboxed Developer Agent → PR proposal             | 🚧 In progress |
 | [17 — Unified Work Graph](docs/milestones/milestone-17-unified-work-graph.md)                 | Decision → work → code → QA → outcome provenance    | 🚧 In progress |
 | [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | 🚧 In progress |
-| [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | ⬜ Not started |
+| [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | 🚧 In progress |
 | [20 — Evaluation & Governance](docs/milestones/milestone-20-evaluation-production-governance.md) | Observability, evals, budgets, production readiness | ⬜ Not started |
 
 The full §4 chain — evidence → decision → work → code → QA → outcome — runs
@@ -671,9 +680,62 @@ Current state and carried-forward gaps are tracked in
   webhook-signature attack tests, and permission/tenant-isolation
   refusals — 24 new tests.
 
+**AI Workforce Workspace (Milestone 19 — in progress)**
+
+- The exit condition is narrower than the milestone's own long feature
+  list: configure and activate an AI QA Engineer, assign it through an
+  approved AI COO plan, monitor its durable run, inspect cost and
+  evidence, handle an escalation, pause it — a developer sees related
+  task context without admin-only workforce configuration. Every one of
+  those already had a real backend by the time this milestone started
+  (Milestones 13-18); three genuinely didn't have a UI yet: monitoring a
+  durable run, resolving an escalation, and the explicit status
+  vocabulary itself.
+- An AI employee's profile now shows its current `AgentJob`s and
+  `CodingRun`s ("current runs and history") via a new, narrowly-scoped
+  read (`listAgentActivity` — a standalone deps type, not a new required
+  field on the shared `AgentServiceDeps` every lifecycle call site
+  depends on). The explicit nine-label status vocabulary (Proposed,
+  Waiting Approval, Queued, Running, Blocked, Verifying, Completed,
+  Failed, Cancelled) is a presentation-layer mapping over
+  `AgentJob`/`CodingRun`/`TaskPlan`'s own real statuses, not a new
+  persisted entity — `Blocked`/`Verifying` are declared but unmapped,
+  since neither has a real backing state today.
+- The AI COO (Goals) view gained task-dependency resolution, the plan's
+  estimated cost (already returned by the API, never rendered before), a
+  link from an assigned task to its employee's profile, and a working
+  "Resolve" action on escalations — `resolveEscalationForContext` has
+  existed since Milestone 14; the UI simply never called it.
+- The QA workspace gained a live "AI employee activity" panel next to
+  Milestone 11's requirement/evidence view — a coding run's current
+  status and, once one exists, its PR link, satisfying "expected
+  completion proof" for whichever task an AI QA Engineer (or Developer
+  Agent) is actively working.
+- The Universal Work Inbox (`/org/[slug]/inbox`) unifies WorkItems
+  actually needing action, pending approvals, and open escalations into
+  one priority-ordered list — deliberately *not* a second
+  Jira/GitHub/QA/meeting deduplication pass, since this system already
+  funnels all of those into `WorkItem` upstream (Milestones 6/7/9/11/17);
+  re-deduplicating them again here would duplicate logic the rest of the
+  architecture already owns.
+- Role-based visibility for admin-only workforce configuration was
+  verified, not newly built: `agent.manage` gates every mutation control
+  on the Workforce page; `agent.read` alone (every internal role) grants
+  read-only access to the same page.
+- Tested as pure logic, deliberately: the status-vocabulary mapping and
+  the Inbox's merge/priority logic are both plain functions, testable
+  under this repo's existing node-environment vitest config with zero
+  new test infrastructure — real component-render, end-to-end, and
+  accessibility tests are an honest, named gap (no jsdom/React Testing
+  Library harness exists yet), the same class of limitation as "no
+  signed-in browser session" this entire session has carried since
+  Milestone 1. Plus an authorization test across
+  admin/manager/developer/QA/viewer-shaped roles on the new activity
+  read path — 16 new tests.
+
 ### Verified by tests
 
-433 passing tests (10 skip without the Firestore emulator), including three
+449 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):

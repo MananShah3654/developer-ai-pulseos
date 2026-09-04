@@ -50,12 +50,19 @@ export const POST = withErrorHandling(async (request: Request, { params }: Route
     });
   }
 
+  const rawBudget = body?.['budget'] as Record<string, unknown> | undefined;
+  const maxRequestsPerDay =
+    typeof rawBudget?.['maxRequestsPerDay'] === 'number' ? rawBudget['maxRequestsPerDay'] : null;
+  const maxCostUsdPerMonth =
+    typeof rawBudget?.['maxCostUsdPerMonth'] === 'number' ? rawBudget['maxCostUsdPerMonth'] : null;
+
   const definition = await createAgentDefinitionForContext(getServiceDeps(), ctx, {
     name,
     roleTemplate: typeof body?.['roleTemplate'] === 'string' ? (body['roleTemplate'] as string) : null,
     instructions: typeof body?.['instructions'] === 'string' ? (body['instructions'] as string) : undefined,
     permissions: Array.isArray(body?.['permissions']) ? (body['permissions'] as string[]) : undefined,
     modelProvider: typeof body?.['modelProvider'] === 'string' ? (body['modelProvider'] as string) : undefined,
+    budget: rawBudget === undefined ? undefined : { maxRequestsPerDay, maxCostUsdPerMonth },
   });
 
   return NextResponse.json(definition, { status: 201 });

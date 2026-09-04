@@ -55,6 +55,8 @@ export interface WorkforceEscalation {
   reason: string;
 }
 
+export type AgentNamesById = Record<string, string>;
+
 function statusClassName(status: GoalStatus) {
   if (status === 'COMPLETED') return 'bg-emerald-50 text-emerald-700';
   if (status === 'FAILED' || status === 'CANCELLED') return 'bg-red-50 text-red-700';
@@ -69,6 +71,7 @@ export function GoalsWorkspace({
   projects,
   goals,
   plansByGoal,
+  agentNamesById,
   escalations,
 }: {
   slug: string;
@@ -76,10 +79,22 @@ export function GoalsWorkspace({
   projects: { id: string; name: string }[];
   goals: WorkforceGoal[];
   plansByGoal: Record<string, WorkforceTaskPlan[]>;
+  agentNamesById: AgentNamesById;
   escalations: WorkforceEscalation[];
 }) {
+  const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+
+  async function resolveEscalation(escalationId: string) {
+    setResolvingId(escalationId);
+
+    await fetch(`/api/org/${slug}/escalations/${escalationId}/resolve`, { method: 'POST' });
+
+    setResolvingId(null);
+    router.refresh();
+  }
 
   const selected = goals.find((goal) => goal.id === selectedId) ?? null;
 
@@ -118,9 +133,22 @@ export function GoalsWorkspace({
             <AlertTriangle className="size-4" />
             {escalations.length} open escalation(s)
           </div>
-          <ul className="mt-2 space-y-1 text-sm text-amber-800">
+          <ul className="mt-2 space-y-2 text-sm text-amber-800">
             {escalations.map((escalation) => (
-              <li key={escalation.id}>{escalation.reason}</li>
+              <li key={escalation.id} className="flex items-center justify-between gap-3">
+                <span>{escalation.reason}</span>
+                {canManage && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0 border-amber-300 text-amber-800 hover:bg-amber-100"
+                    disabled={resolvingId === escalation.id}
+                    onClick={() => void resolveEscalation(escalation.id)}
+                  >
+                    {resolvingId === escalation.id ? 'Resolving…' : 'Resolve'}
+                  </Button>
+                )}
+              </li>
             ))}
           </ul>
         </section>
@@ -174,6 +202,7 @@ export function GoalsWorkspace({
               slug={slug}
               goal={selected}
               plans={plansByGoal[selected.id] ?? []}
+              agentNamesById={agentNamesById}
               canManage={canManage}
             />
           )}
@@ -187,11 +216,13 @@ function GoalDetail({
   slug,
   goal,
   plans,
+  agentNamesById,
   canManage,
 }: {
   slug: string;
   goal: WorkforceGoal;
   plans: WorkforceTaskPlan[];
+  agentNamesById: AgentNamesById;
   canManage: boolean;
 }) {
   const router = useRouter();
@@ -337,22 +368,43 @@ function GoalDetail({
           {latestPlan.risks.length > 0 && (
             <p className="mt-1 text-xs text-slate-500">Risks: {latestPlan.risks.join('; ')}</p>
           )}
+          {latestPlan.estimatedCostUsd !== null && (
+            <p className="mt-1 text-xs text-slate-500">
+              Estimated cost: ${latestPlan.estimatedCostUsd.toFixed(2)}
+            </p>
+          )}
 
           <ol className="mt-3 space-y-2">
-            {latestPlan.tasks.map((task, index) => (
-              <li key={task.id} className="rounded-2xl border border-slate-200/80 bg-white/85 p-3">
-                <p className="text-sm font-medium text-slate-900">
-                  {index + 1}. {task.title}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">{task.description}</p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {task.assignedAgentDefinitionId !== null
-                    ? `Assigned to AI employee ${task.assignedAgentDefinitionId}`
-                    : 'Unassigned — needs a human'}
-                  {task.workItemId !== null && ' · WorkItem created'}
-                </p>
-              </li>
-            ))}
+            {latestPlan.tasks.map((task, index) => {
+              const dependencyTitles = task.dependsOnTaskIds
+                .map((depId) => latestPlan.tasks.find((candidate) => candidate.id === depId)?.title)
+                .filter((title): title is string => title !== undefined);
+
+              return (
+                <li key={task.id} className="rounded-2xl border border-slate-200/80 bg-white/85 p-3">
+                  <p className="text-sm font-medium text-slate-900">
+                    {index + 1}. {task.title}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{task.description}</p>
+                  {dependencyTitles.length > 0 && (
+                    <p className="mt-1 text-xs text-slate-400">Depends on: {dependencyTitles.join(', ')}</p>
+                  )}
+                  <p className="mt-1 text-xs text-slate-400">
+                    {task.assignedAgentDefinitionId !== null ? (
+                      <>
+                        Assigned to AI employee{' '}
+                        <a href={`/org/${slug}/workforce`} className="text-sky-700 underline underline-offset-2">
+                          {agentNamesById[task.assignedAgentDefinitionId] ?? task.assignedAgentDefinitionId}
+                        </a>
+                      </>
+                    ) : (
+                      'Unassigned — needs a human'
+                    )}
+                    {task.workItemId !== null && ' · WorkItem created'}
+                  </p>
+                </li>
+              );
+            })}
           </ol>
 
           {canManage && latestPlan.status === 'PROPOSED' && (

@@ -7,23 +7,24 @@ Workforce Foundation (in progress), Milestone 14 — AI COO Goal Planning
 and Delegation (in progress), Milestone 15 — Durable Agent Runtime (in
 progress), Milestone 16 — Coding Agent Execution and Pull Request
 Delivery (in progress), Milestone 17 — Unified Work Graph (in progress),
-Milestone 18 — Knowledge and Communication Connectors (in progress) —
-the 13-20 AI workforce arc is being worked through continuously, one
-milestone at a time, per explicit user instruction not to pause between
-them.
+Milestone 18 — Knowledge and Communication Connectors (in progress),
+Milestone 19 — AI Workforce Workspace (in progress) — the 13-20 AI
+workforce arc is being worked through continuously, one milestone at a
+time, per explicit user instruction not to pause between them.
 
 ## Goal
 
-All seven in progress. See `docs/milestones/milestone-12-production-hardening.md`,
+All eight in progress. See `docs/milestones/milestone-12-production-hardening.md`,
 `milestone-13-ai-workforce-foundation.md`,
 `milestone-14-ai-coo-lanning-delegation.md`,
 `milestone-15-durable-agent-runtime.md`,
 `milestone-16-coding-agent-execution.md`,
-`milestone-17-unified-work-graph.md`, and
-`milestone-18-knowledge-communication-connectors.md`. Milestones 13-20
-are a second arc layered on top of the 0-12 MVP — see the milestone
-table in `README.md` for the full list and dependency order. Built one
-at a time (architecture §73); 19-20 remain.
+`milestone-17-unified-work-graph.md`,
+`milestone-18-knowledge-communication-connectors.md`, and
+`milestone-19-ai-workforce-workspace.md`. Milestones 13-20 are a second
+arc layered on top of the 0-12 MVP — see the milestone table in
+`README.md` for the full list and dependency order. Built one
+at a time (architecture §73); 20 remains.
 
 ## Already Done
 
@@ -791,6 +792,93 @@ Not yet done for Milestone 18:
   `knowledge-service.test.ts`'s own tenant-isolation case covers the
   service layer directly.
 
+Milestone 19 — AI Workforce Workspace, work done this session:
+
+- Architecture design added first (§80, appended after §79). Anchors
+  scope to the milestone's own exit condition (narrower than its long
+  feature list) and names exactly which three verbs in it had no real
+  UI yet — monitoring a durable run, resolving an escalation, the
+  explicit status vocabulary — versus what already had a real backend
+  since Milestones 13-18 and just needed wiring.
+- `listAgentActivity` (`packages/application/src/services/agent-activity-service.ts`)
+  — an AI employee's current `AgentJob`s/`CodingRun`s, filtered by
+  `agentDefinitionId`. A standalone deps type, not a new required field
+  on `AgentServiceDeps` (depended on by every agent-lifecycle call
+  site) — same blast-radius reasoning §78 documents for
+  `WorkServiceDeps`. `GET /api/org/[slug]/agents/[agentId]/activity`
+  exposes it.
+- The explicit nine-label status vocabulary
+  (`apps/web/src/lib/workforce-status.ts`) — a presentation-layer
+  mapping over `AgentJob`/`CodingRun`/`TaskPlan`'s own real statuses,
+  not a new persisted entity. `Blocked`/`Verifying` are declared,
+  unmapped — no real backing state for either exists today.
+- Workforce page: employee profile gained a "Current runs and history"
+  panel (fetches `.../activity` client-side, renders with the status
+  vocabulary); Hire form gained budget fields
+  (`maxRequestsPerDay`/`maxCostUsdPerMonth` — `AgentDefinition.budget`
+  already existed and was already enforced by §76's daily-budget check;
+  the form simply never exposed it). The `/api/org/[slug]/agents` POST
+  route now accepts `budget` in its body.
+- Goals (AI COO) page: task dependencies resolved to real titles (not
+  raw ids), the plan's `estimatedCostUsd` rendered (the API already
+  returned it), an assigned task links to its employee's Workforce
+  profile, and a working "Resolve" button on open escalations — wired to
+  `resolveEscalationForContext`, which has existed since Milestone 14;
+  the UI never called it until now.
+- QA workspace: a new "AI employee activity" panel shows a `CodingRun`'s
+  live status and PR link (once one exists) next to Milestone 11's
+  requirement/evidence panel — real "current agent activity" and
+  "expected completion proof" for whichever task an AI employee is
+  actively working, sourced via `listCodingRunsForWorkItem` (Milestone
+  16) per QA item.
+- Universal Work Inbox (`/org/[slug]/inbox`,
+  `apps/web/src/lib/inbox.ts` + `inbox-list.tsx`) — unifies WorkItems
+  actually needing action (`BLOCKED`/`FAILED`/`READY_FOR_QA`/`TESTING`,
+  assigned to the caller), pending Approvals, and open Escalations into
+  one priority-ordered list. Deliberately does **not** re-fetch and
+  re-deduplicate Jira tasks/GitHub reviews/QA failures/meeting
+  commitments a second time — this system already funnels every one of
+  those into a `WorkItem` (Milestones 6/7/9/11/17's own correlation
+  machinery); the Inbox reads what that dedup already produced. Added to
+  the org nav, gated on `work.read`.
+- Verified (not newly built) that "a developer sees the related task
+  context without access to admin-only workforce configuration" already
+  held: the Workforce page's `canManage` is `agent.manage`; `agent.read`
+  alone (every internal role, `DEVELOPER`/`QA` included) grants
+  read-only access to the same page with every mutation control hidden.
+- Tests: `workforce-status.test.ts` (4 — every real status maps to a
+  declared label, every declared label has a real class),
+  `inbox.test.ts` (5 — merge/priority/empty-state logic), both pure
+  functions testable under this repo's existing node-environment vitest
+  config, zero new test infrastructure. `agent-activity-service.test.ts`
+  (7 — real per-employee filtering, plus an authorization sweep across
+  admin/manager/developer/QA/viewer-shaped roles). 16 new tests (449
+  total, up from 433).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
+Not yet done for Milestone 19:
+
+- Not clicked through in a signed-in browser session (same pre-existing
+  Java/emulator gap, gap #2 below).
+- The full "Hire AI Employee" wizard's remaining fields — objective,
+  tools, a knowledge-scope UI, approval-rule authoring, triggers, and a
+  "test task" execution step. `AgentDefinition.knowledgeScope` already
+  exists and is settable via the API; only budget was added to the form
+  this pass. A real, scoped follow-up.
+- No jsdom/React Testing Library harness — real component-render tests,
+  an end-to-end browser flow, and accessibility tests are not
+  implemented. An honest, newly-named gap (see gap #23 below), the same
+  class of limitation as "no signed-in browser session" this whole
+  session has carried since Milestone 1.
+- `Blocked`/`Verifying` in the status vocabulary have no real backing
+  state — declared, unmapped, same "reserve the slot" treatment as
+  `BLOCKS`/`Message` elsewhere in this arc.
+- Real per-run cost display beyond a plan's `estimatedCostUsd` — depends
+  on the still-open `generateStructured` usage-tracking gap (§54/
+  Milestone 12), unchanged by this milestone.
+- No dedicated route-level tenant-isolation suite for the one new route
+  (same gap noted for Milestones 13/14/15/16/17/18).
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
@@ -808,17 +896,24 @@ Not yet done for Milestone 18:
   read-only; there is no draft-and-approve reply flow to "finish," and
   none should be added without a fresh AGENT_PROTOCOL.md review (§79's
   own "Explicitly out of scope": "Autonomous email/chat sending").
+- `AgentServiceDeps` (Milestone 19) — deliberately left unmodified for
+  the same reason as `changeWorkItemStatus` above; `listAgentActivity`
+  has its own standalone deps type instead. Do not fold agent-activity
+  reads into the shared type without checking every lifecycle call site
+  first.
 
 ## Next
 
-Milestone 19 — AI Workforce Workspace: the full Hire/AI COO/assignment
-UX — the first UI-focused milestone in this arc, after five in a row
-(15-18) that deliberately deferred dedicated UI surfaces in favor of
-working backends ("ahead of Milestone 19" is the exact phrase used
-throughout). Being worked immediately, per explicit instruction not to
-pause between milestones. Separately, still open: Milestone 12's full
-§58 E2E/CI-automation confirmation and `generateStructured` token gap; a
-route-level tenant-isolation suite for Milestones 13/14/15/16/17/18.
+Milestone 20 — Evaluation, Production Governance: the last milestone in
+the 13-20 AI-workforce arc — real evaluation harnesses, budget/cost
+enforcement beyond the request-count check §76 already has, and
+production-readiness governance across everything Milestones 13-19
+built. Being worked immediately, per explicit instruction not to pause
+between milestones. Separately, still open: Milestone 12's full §58
+E2E/CI-automation confirmation and `generateStructured` token gap; a
+route-level tenant-isolation suite for Milestones 13/14/15/16/17/18/19;
+a jsdom/React Testing Library harness for real component/accessibility
+tests (Milestone 19's own named gap).
 
 ---
 
@@ -960,6 +1055,18 @@ These are real and should be closed before any deployment:
     failure and still report exit code 0 overall; grepping full output
     for `error TS`/`npm error` is now the standard for this session's
     own verification, not just reading the exit code.
+23. **No jsdom/React Testing Library harness exists for `apps/web`**
+    (Milestone 19) — every UI-adjacent test this session has written is
+    either a pure-function unit test (status-vocabulary mapping, Inbox
+    merge logic) or an application-layer authorization test; nothing
+    renders a React component or drives a browser. Real component,
+    end-to-end, and accessibility tests — all explicitly required by
+    Milestone 19's own "Tests required" section — are not implemented.
+    Same class of limitation as gap #2 ("no signed-in browser session"),
+    named separately because it's specifically about test *infrastructure*
+    (a real, achievable addition — `jsdom` + `@testing-library/react` as
+    devDependencies, a per-file `// @vitest-environment jsdom` pragma —
+    not blocked by anything this environment lacks, just not done yet).
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a

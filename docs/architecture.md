@@ -3638,3 +3638,101 @@ every integration since Milestone 6.
   gap, not a silent one.
 - AI-assisted (fuzzy/semantic) correlation — deterministic Jira-key
   matching only, this pass.
+
+# 80. AI Workforce Workspace
+
+Milestone 19. Five milestones in a row (15-18) deliberately built the
+backend for AI-workforce execution before its UI — "ahead of Milestone
+19" is the literal phrase §76-§79 each use for their own deferred
+surfaces. This is that milestone: mostly wiring already-real state onto
+screens, not new domain concepts. The exit condition is the concrete
+scope anchor, narrower than the milestone's own long feature list:
+"configure and activate an AI QA Engineer, assign it through an approved
+AI COO plan, monitor its durable run, inspect cost and evidence, handle
+an escalation, and pause it. A developer sees the related task context
+without access to admin-only workforce configuration." Every one of
+those verbs already had a real API by the time this milestone started
+(§74-§78) except three: *monitor a durable run* (no UI showed
+`AgentJob`/`CodingRun` status anywhere), *handle an escalation* (shown,
+never resolvable), and the explicit nine-label status vocabulary itself.
+
+## What's new here, concretely
+
+- `listAgentActivity` (`packages/application`) — an AI employee's current
+  `AgentJob`s and `CodingRun`s, filtered to one `agentDefinitionId`. A
+  standalone deps type, not an addition to `AgentServiceDeps` (depended
+  on by every agent-lifecycle call site) — the same blast-radius
+  reasoning §78 already applies to `WorkServiceDeps`.
+  `GET /api/org/[slug]/agents/[agentId]/activity` exposes it; the
+  Workforce page's employee profile renders it as "Current runs and
+  history."
+- The explicit status vocabulary (Proposed, Waiting Approval, Queued,
+  Running, Blocked, Verifying, Completed, Failed, Cancelled) is a
+  presentation-layer mapping (`apps/web/src/lib/workforce-status.ts`)
+  over `AgentJob`/`CodingRun`/`TaskPlan`'s own real statuses — not a new
+  persisted entity. `Blocked` and `Verifying` have no real backing state
+  on `AgentJob`/`CodingRun` today (see "Explicitly not done") and are
+  declared but unmapped, the same "reserve the vocabulary slot, don't
+  invent the data" pattern §78/§79 already use for `BLOCKS`/`Message`.
+- The Goals (AI COO) view gained dependency resolution (a task's
+  `dependsOnTaskIds` shown as real titles, not raw ids), the plan's
+  `estimatedCostUsd` (already returned by the API, simply never
+  rendered), a link from an assigned task to its AI employee's profile,
+  and a working "Resolve" action on open escalations
+  (`resolveEscalationForContext` already existed since Milestone 14; the
+  UI just never called it).
+- The QA workspace gained a live "AI employee activity" panel — a
+  `CodingRun`'s current status and, once one exists, its PR link — next
+  to the requirement/evidence panel Milestone 11 already built. This is
+  the "expected completion proof" and "current agent activity" the
+  Developer/QA assignment-view scope item asks for, scoped to the one
+  workspace where an AI QA Engineer's work is actually reviewed.
+- The Universal Work Inbox (`/org/[slug]/inbox`,
+  `apps/web/src/lib/inbox.ts`) unifies WorkItems actually needing action,
+  pending Approvals, and open Escalations into one priority-ordered list.
+  It does **not** separately re-fetch and re-deduplicate Jira tasks,
+  GitHub reviews, QA failures, or meeting commitments — this system
+  already funnels every one of those into a `WorkItem` (§29/§50
+  correlation, §35 QA, §33 meetings, §79's `MENTIONS` edge for
+  knowledge/comms). Re-doing that deduplication a second time in the
+  Inbox would duplicate logic the rest of the architecture already owns;
+  instead the Inbox reads the WorkItems that dedup already produced.
+- The Hire workflow gained budget fields (`maxRequestsPerDay`,
+  `maxCostUsdPerMonth`) — `AgentDefinition.budget` (§74) already existed
+  and was already enforced by the durable runtime's daily-budget check
+  (§76); the create form simply never exposed it.
+- Role-based visibility for "admin-only workforce configuration" was
+  already correct by construction, not new: the Workforce page's
+  `canManage` flag is `agent.manage`, `agent.read` alone (every internal
+  role, including `DEVELOPER`/`QA`) grants view-only access to the same
+  page with every mutation control hidden — verified, not built, this
+  pass.
+
+## Explicitly not done
+
+- The full "Hire AI Employee" wizard's remaining fields — objective,
+  tools, knowledge scope UI, approval-rule authoring, triggers, and a
+  "test task" execution step. `AgentDefinition.knowledgeScope`/
+  `modelProvider` already exist and are settable via the API; the
+  UI exposes name/instructions/permissions/budget/role-template today,
+  not the full list. `knowledgeScope` and a real "assign a test task and
+  watch it run" flow are real, scoped follow-ups, not silently dropped —
+  the durable runtime and coding-run executor this would exercise are
+  the same ones already tested end to end in §76/§77.
+- `Blocked`/`Verifying` in the status vocabulary have no real backing
+  state on `AgentJob`/`CodingRun` — declared, unmapped, same as
+  `BLOCKS`/`Message`'s own "reserved slot" treatment elsewhere in this
+  arc.
+- No jsdom/React Testing Library harness — every test this milestone
+  adds is either a pure-function unit test (the status-vocabulary
+  mapping, the Inbox merge/priority logic — both directly testable
+  under this repo's existing node-environment vitest config with zero
+  new infrastructure) or an application-layer authorization test. Real
+  component-render tests, an end-to-end browser flow, and accessibility
+  tests are not implemented — the same "no Java runtime → no signed-in
+  browser session" class of limitation this entire session has carried
+  from Milestone 1 onward, now joined by "no component-test harness is
+  configured," named explicitly rather than silently skipped.
+- Cost display beyond the plan's `estimatedCostUsd` — real per-run token
+  cost depends on the still-open `generateStructured` usage-tracking gap
+  (§54/Milestone 12), unchanged by this milestone.
