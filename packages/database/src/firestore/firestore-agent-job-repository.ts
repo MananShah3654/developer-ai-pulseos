@@ -1,4 +1,5 @@
-import type { AgentJob, AgentJobStatus, TenantContext } from '@pulseos/domain';
+import { assertTenantOwned } from '@pulseos/auth';
+import { type AgentJob, type AgentJobStatus, isEligibleToLease, leaseAgentJob, type TenantContext } from '@pulseos/domain';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 
 import type { AgentJobRepositories, AgentJobRepository } from '../repositories/agent-job-ports';
@@ -18,6 +19,38 @@ export class FirestoreAgentJobRepository
   async findByIdempotencyKey(ctx: TenantContext, idempotencyKey: string): Promise<AgentJob | null> {
     const [job] = await this.runQuery(this.scoped(ctx).where('idempotencyKey', '==', idempotencyKey).limit(1));
     return job ?? null;
+  }
+
+  /** The `organizationSlugs` lock-document pattern (`firestore-repositories.ts`), applied to job idempotency keys (§82, Milestone 21) — see the port's own doc comment for why this replaced a racy read-then-create. */
+  async createIfAbsentByIdempotencyKey(ctx: TenantContext, job: AgentJob): Promise<AgentJob> {
+    assertTenantOwned(ctx, job, 'agentJob');
+
+    const lockRef = this.db
+      .collection(AGENT_JOB_COLLECTIONS.agentJobIdempotencyKeys)
+      .doc(`${ctx.organizationId}:${job.idempotencyKey}`);
+    const jobRef = this.db.collection(this.collection).doc(job.id);
+
+    return this.db.runTransaction(async (tx) => {
+      const lockSnapshot = await tx.get(lockRef);
+
+      if (lockSnapshot.exists) {
+        const existingJobId = lockSnapshot.data()?.['agentJobId'] as string | undefined;
+
+        if (existingJobId !== undefined) {
+          const existingSnapshot = await tx.get(this.db.collection(this.collection).doc(existingJobId));
+          const existingData = existingSnapshot.exists ? existingSnapshot.data() : undefined;
+
+          if (existingData !== undefined) {
+            return this.converter.fromDoc(existingSnapshot.id, existingData);
+          }
+        }
+      }
+
+      tx.create(lockRef, { agentJobId: job.id });
+      tx.create(jobRef, this.converter.toDoc(job));
+
+      return job;
+    });
   }
 
   async listByOrganization(ctx: TenantContext, status?: AgentJobStatus): Promise<readonly AgentJob[]> {
@@ -41,6 +74,33 @@ export class FirestoreAgentJobRepository
     return [...queued, ...orphaned]
       .sort((left, right) => left.scheduledAt.getTime() - right.scheduledAt.getTime())
       .slice(0, limit);
+  }
+
+  /** Re-verifies eligibility against the job's current stored state and writes the lease atomically (§82, Milestone 21) — see the port's own doc comment for why this replaced a racy peek-then-`update`. */
+  async tryLease(
+    jobId: string,
+    now: Date,
+    leaseOwner: string,
+    leaseDurationMs: number,
+    attemptId: string,
+  ): Promise<AgentJob | null> {
+    const ref = this.db.collection(this.collection).doc(jobId);
+
+    return this.db.runTransaction(async (tx) => {
+      const snapshot = await tx.get(ref);
+      if (!snapshot.exists) return null;
+
+      const data = snapshot.data();
+      if (data === undefined) return null;
+
+      const current = this.converter.fromDoc(snapshot.id, data);
+      if (!isEligibleToLease(current, now)) return null;
+
+      const leased = leaseAgentJob(current, attemptId, leaseOwner, leaseDurationMs, now);
+      tx.set(ref, this.converter.toDoc(leased), { merge: true });
+
+      return leased;
+    });
   }
 }
 

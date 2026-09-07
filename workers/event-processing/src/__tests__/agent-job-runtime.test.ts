@@ -329,7 +329,7 @@ describe('agent-job-runtime (Milestone 15)', () => {
         jobType: 'broken.test',
         payload: {},
         idempotencyKey: 'broken:1',
-        correlationId: 'corr_1',
+        correlationId: 'corr_1', // not a real Goal id — no escalation should be raised
         now: deps.clock.now(),
       }),
     );
@@ -339,6 +339,81 @@ describe('agent-job-runtime (Milestone 15)', () => {
 
     expect(result?.status).toBe('DEAD_LETTERED');
     expect(result?.attempts).toHaveLength(1);
+
+    // §82 (Milestone 21): correlationId is not a real goal here, so
+    // dead-lettering must not raise an escalation against a nonexistent
+    // goal.
+    const escalations = await deps.goals.escalations.listByOrganization(ownerCtx, 'OPEN');
+    expect(escalations).toHaveLength(0);
+  });
+
+  it('raises a real Escalation when a goal-delegated job is dead-lettered (§82, Milestone 21)', async () => {
+    const { job } = await seedApprovedAssignment();
+
+    const permanentExecutor: AgentJobExecutor = async () => ({
+      kind: 'FAILED',
+      errorMessage: 'the assigned employee could not complete this task',
+      retryable: false,
+    });
+    const executors: Record<string, AgentJobExecutor> = { [PLANNED_TASK_JOB_TYPE]: permanentExecutor };
+
+    const result = await runWorkerOnce(deps, executors, 'worker-1');
+    expect(result?.status).toBe('DEAD_LETTERED');
+
+    const escalations = await deps.goals.escalations.listByOrganization(ownerCtx, 'OPEN');
+    expect(escalations).toHaveLength(1);
+    expect(escalations[0]?.goalId).toBe(job.correlationId);
+    expect(escalations[0]?.plannedTaskId).toBe('task_1');
+    expect(escalations[0]?.reason).toContain(job.id);
+  });
+
+  it('a paused AI employee receives no new lease — an already-queued job stays QUEUED (§82, Milestone 21)', async () => {
+    const { job, agent } = await seedApprovedAssignment();
+
+    const paused = transitionAgentDefinition(agent, 'PAUSED', deps.clock.now());
+    await deps.agents.agentDefinitions.update(ownerCtx, paused);
+
+    const executors: Record<string, AgentJobExecutor> = { [PLANNED_TASK_JOB_TYPE]: executePlannedTask };
+    const result = await runWorkerOnce(deps, executors, 'worker-1');
+
+    expect(result).toBeNull();
+    const stillQueued = await deps.agentJobs.findById(ownerCtx, job.id);
+    expect(stillQueued?.status).toBe('QUEUED');
+  });
+
+  it('20 workers racing for one job produce exactly one lease winner (§82, Milestone 21 — the atomic-leasing acceptance criterion)', async () => {
+    let executionCount = 0;
+    const countingExecutor: AgentJobExecutor = async () => {
+      executionCount += 1;
+      return { kind: 'SUCCEEDED', result: { ok: true } };
+    };
+
+    await deps.agentJobs.create(
+      ownerCtx,
+      createAgentJob({
+        id: 'job_racy',
+        organizationId: ownerCtx.organizationId,
+        jobType: 'racy.test',
+        payload: {},
+        idempotencyKey: 'racy:1',
+        correlationId: 'corr_racy',
+        now: deps.clock.now(),
+      }),
+    );
+
+    const executors: Record<string, AgentJobExecutor> = { 'racy.test': countingExecutor };
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, index) => runWorkerOnce(deps, executors, `worker-${index}`)),
+    );
+
+    expect(executionCount).toBe(1); // the job's real side effect happened exactly once
+    const winners = results.filter((result) => result !== null);
+    expect(winners).toHaveLength(1);
+    expect(winners[0]?.status).toBe('SUCCEEDED');
+
+    const final = await deps.agentJobs.findById(ownerCtx, 'job_racy');
+    expect(final?.status).toBe('SUCCEEDED');
+    expect(final?.attempts).toHaveLength(1); // not 20 — the losers never leased at all
   });
 
   it('enqueue is idempotent — the same idempotencyKey never creates a second job', async () => {

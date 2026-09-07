@@ -3869,3 +3869,233 @@ maintained since Milestone 11 — not a manually checked box list.
   real) checks MIME type and size, not content safety.
 - Load testing — no environment capable of generating or measuring real
   concurrent load is available here.
+
+# 82. Production Agent Runtime Closure (Milestone 21)
+
+Milestone 21 of a new, separate plan (`docs/milestones/PulseOS_10_of_10_Execution_Plan.md`)
+— a 6-milestone (21-26) arc distinct from the 13-20 AI-workforce arc
+this document's §74-81 cover. Its own framing: raise agent execution
+reliability from "strong prototype" to "no known P0/P1 runtime
+correctness defect," by closing real concurrency, delivery and
+idempotency gaps in the durable runtime (§76, Milestone 15) *before*
+any further product/visual work in Milestones 23-26. The full plan
+document lists five work items; this section records what each
+concretely means in this codebase and, per this project's standing
+practice, the real cut between what's built now and what genuinely
+needs infrastructure this environment doesn't have.
+
+## What this environment can and cannot prove
+
+Every gap this milestone closes is closed with real code, exercised by
+real tests — but two of the plan's own acceptance criteria are
+infrastructure-bound the same way every "unverified live" adapter in
+this codebase already is (§53 and gap #5 in `docs/CURRENT_TASK.md`):
+
+- **"Firestore transactional concurrency test with at least 20 racing
+  lease attempts"** — no Java runtime exists here, so the Firestore
+  emulator has never run (gap #2, unchanged since Milestone 1). The
+  concurrency proof this milestone ships instead runs against
+  `InMemoryAgentJobRepository`, and it is a *real* proof, not a
+  placebo: Node's event loop only interleaves at `await` boundaries,
+  so a critical section with no `await` inside it (the in-memory
+  lease/enqueue implementations below) genuinely cannot be raced by
+  concurrent callers, the same way the *old* code — a separate
+  `listEligibleForLease` read followed by a separate `update` write,
+  two independent `await` points — genuinely *could* be raced. The
+  Firestore implementation gets the equivalent transactional guarantee
+  (`runTransaction`, same primitive `FirestoreOrganizationRepository.
+  createWithOwner`'s slug-lock already uses for uniqueness) but that
+  path is unverified live, honestly, like every other real Firestore
+  code path in this codebase.
+- **"72-hour staging soak," live OIDC verification against a real
+  Cloud Tasks push, live Jira/GitHub idempotent-write proof** — all
+  need a deployed environment (Cloud Run, Cloud Tasks, a real GitHub
+  App/Jira OAuth app) nothing here has credentials for. The code for
+  each is real and independently tested; the live proof is named as
+  still-open in `docs/CURRENT_TASK.md`, not faked.
+
+## 1. Atomic leasing
+
+The real bug: `runWorkerOnce` peeked one candidate via
+`listEligibleForLease` (a plain query) and only *later* leased it via
+a separate `update` call — two `await`-separated steps, so two workers
+racing `runWorkerOnce` concurrently could both pass the peek before
+either finished the write, and the second `update` would silently
+clobber the first (last-write-wins, no lease-ownership check on the
+write itself). `AgentJobRepository` gains one new method:
+
+```ts
+tryLease(jobId: string, now: Date, leaseOwner: string, leaseDurationMs: number, attemptId: string): Promise<AgentJob | null>
+```
+
+It re-verifies eligibility (`isEligibleToLease`) against the *current*
+stored state of that specific job — not the possibly-stale peeked
+copy — and only then writes the lease, atomically with the check.
+`runWorkerOnce` keeps its existing peek-then-check-budget-then-lease
+shape (so the pause check, §4 below, and the two existing budget
+checks stay exactly where they already were, still cheap reads before
+ever taking a lease) but the final lease step is now this one atomic
+call instead of a bare `update`; if it returns `null` — another worker
+won the race, or the lease already expired again — `runWorkerOnce`
+returns `null` for this cycle exactly as it already does when nothing
+is eligible, and the next poll simply tries again. In-memory: the
+whole find-check-mutate sequence has no `await` in it, so it is
+atomic by the event-loop argument above. Firestore:
+`db.runTransaction` re-reads the doc, re-checks eligibility, writes
+the lease fields — the same shape as the existing slug-lock pattern.
+
+## 2. Atomic idempotent enqueue
+
+The same class of bug, one layer up: `enqueueAgentJobForContext` did
+`findByIdempotencyKey` (read) then `create` (write) as two separate
+`await`s — two concurrent enqueue calls for the same real-world event
+(e.g. a retried API call) could both pass the read before either
+finished the write, producing two `AgentJob`s for one idempotency key.
+`AgentJobRepository` gains:
+
+```ts
+createIfAbsentByIdempotencyKey(ctx: TenantContext, job: AgentJob): Promise<AgentJob>
+```
+
+Returns the job that actually ended up stored for that key — the
+newly created one, or the one a racing caller already created.
+In-memory: one synchronous check-then-set, no `await` between them.
+Firestore: a `runTransaction` over a lock document keyed by
+`${organizationId}:${idempotencyKey}` in a new `agentJobIdempotencyKeys`
+collection, `tx.create`d alongside the job document itself inside the
+same transaction — the exact pattern `organizationSlugs` already uses
+for slug uniqueness, applied here to the same idempotency-key field
+this codebase has always described as authoritative (§76) but never
+actually enforced at the storage layer.
+
+## 3. Pause prevents leasing
+
+`AgentDefinition.status === 'PAUSED'` previously only blocked *new*
+assignment creation (`coding-orchestrator.ts`'s activation check) — an
+already-queued job for a since-paused employee still ran. `runWorkerOnce`
+now resolves `payload.agentDefinitionId`'s current `AgentDefinition`
+(when the job has one) right after the existing budget checks, before
+ever calling `tryLease`; a `PAUSED` (or missing/retired) definition
+leaves the job `QUEUED` untouched, same "return `null`, try again next
+poll" shape as a budget miss. Already-`RUNNING` work is not
+interrupted mid-flight — pausing stops the *next* lease, not a
+checkpointed run in progress, the same "finish safely" policy the plan
+document itself offers as one acceptable option.
+
+## 4. Automatic escalation on dead-letter — scoped to goal-delegated jobs
+
+When `failAgentJobAttempt` exhausts `maxAttempts` and the job becomes
+`DEAD_LETTERED`, `runWorkerOnce` now calls the existing `raiseEscalation`
+(§75, unchanged, no new permission surface — it already does not
+`authorize()`, since it is a side effect of an already-authorized
+action) whenever `job.correlationId` resolves to a real `Goal`. This
+covers exactly the case Milestone 14 built `Escalation` for:
+`plannedTask.execute` jobs, whose `correlationId` is always a goal id
+(`goal-service.ts`'s own enqueue call). It deliberately does **not**
+cover `codingAssignment.execute` jobs, whose `correlationId` is a
+`WorkItem` id, not a goal — `Escalation` requires a real `goalId`
+(§75's own schema), and a standalone coding assignment (QA-initiated,
+not part of an approved goal plan) may have none. A dead-lettered
+coding job's failure is not silent — the `CodingRun` itself already
+carries a real terminal status the Workforce/QA activity panels
+already surface (§80) — but it does not yet produce a formal
+`Escalation` the way a goal-delegated job does. A real, named gap, not
+a silent one: closing it needs either a `WorkItem`-scoped escalation
+shape or a broader `Escalation.goalId` relaxation, either a real
+schema decision for a future pass, not a safe change to make as a side
+effect of this one.
+
+**Policy-driven replanning, more broadly, is deliberately not built
+beyond this.** The plan's other three triggers — employee unavailable,
+skill unavailable, budget exhausted — already raise a real, human-
+resolved `Escalation` at *planning* time (`goal-service.ts`, Milestone
+14, unchanged); what this milestone adds is the missing fourth
+trigger, dead-lettered-at-*runtime*. An automatic system-driven
+re-plan (rather than a human resolving the escalation and re-approving)
+is a real product decision this codebase's whole approach argues
+against by default: every consequential write in this system already
+routes through a human approval (§22), and a system that silently
+re-plans and re-assigns failed work risks a thrash loop with no human
+checkpoint. `resolveEscalationForContext` (§80, already wired into the
+Workforce/Goals UI) is the real, existing human-in-the-loop path for
+every escalation this milestone raises.
+
+## 5. Queue wiring stays real but stays a local no-op by design
+
+`enqueueAgentJobForContext` gains an optional `queue?: QueueProvider`
+dependency (optional, not required — the standalone-deps-shaped
+pattern used throughout §74-81, since making it required would ripple
+into every test that builds `AgentJobServiceDeps`) and calls
+`queue.enqueue(...)` once, immediately after the job is durably
+persisted — never before. `CloudTasksQueueProvider.enqueue` now sets a
+deterministic Cloud Tasks task name derived from the job id
+(`${queue path}/tasks/agentJob-${jobId}`) and treats the resulting
+`ALREADY_EXISTS` error as successful idempotent delivery rather than a
+failure, so a retried enqueue call (the caller's own retry, or a
+redelivered approval-resume) cannot create two pushes for one job.
+
+**No separate "outbox" record was built, because the job document
+already *is* the outbox record.** The plan's own concern — a crash
+between persistence and queue delivery stranding a job — is already
+structurally impossible here: `deps.agentJobs.create(...)` (or
+`createIfAbsentByIdempotencyKey`) always completes and leaves the job
+`QUEUED` *before* `queue.enqueue()` is ever called; if the process
+dies before, during, or after that call, the job is already sitting
+`QUEUED` in the repository, and `listEligibleForLease`'s existing
+poll-based scan finds it regardless of whether any push was ever
+delivered. `InProcessQueueProvider` (local development, unchanged
+since Milestone 15) stays an intentional no-op for exactly this
+reason — there is no separate worker process here to wake, so the
+poll loop is the only real delivery mechanism this environment ever
+exercises; `CloudTasksQueueProvider` becomes a real *optimization*
+(lower latency than waiting for the next poll tick) on top of a
+recovery guarantee that does not depend on it succeeding.
+
+## 6. OIDC verification, real code, unverified live
+
+`packages/events` gains `verifyCloudTasksOidcToken` (using
+`google-auth-library`'s `OAuth2Client`, added as an explicit
+dependency rather than relying on hoisting — the same correctness fix
+Milestone 20 already made once for `@pulseos/integrations-coding-runtime`,
+§81) — validates issuer (`accounts.google.com`), audience (the
+worker URL), signature and expiry, and checks the token's `email`
+claim against the configured service-account identity. The worker
+route (`POST /api/workers/agent-jobs`) now requires OIDC verification
+whenever `CLOUD_TASKS_SERVICE_ACCOUNT_EMAIL` is configured — a real
+production deployment sets it and gets full verification; this
+environment, and any local-development run, has it unset and falls
+back to the existing shared-secret `timingSafeEqual` bearer check,
+clearly separated (a distinct code path, not a weaker default silently
+applied in production) rather than removed, since there is no way to
+verify a real Google-signed token without a real Cloud Tasks push to
+test against.
+
+## 7. External-write idempotency
+
+`JiraCloudService.createIssue` and `GitHubAppService.createPullRequest`
+previously had no retry protection beyond the one-human-click
+`Approval` gate — a redelivered webhook or a resumed job re-running an
+already-completed step could create a second Jira issue or a second
+PR. Both now accept an idempotency key and check a small stored-key
+record (real for the mock adapters that actually run here;
+`JiraCloudService`/`GitHubAppService` carry the same check, unverified
+live like every other real call either makes) before writing, keyed to
+the same `AgentJob.idempotencyKey`/`CodingRun.id` values already
+flowing through the system.
+
+## Explicitly not done this milestone
+
+- Meeting/document upload idempotency (`docs/CURRENT_TASK.md` gap
+  #11) — still open. Lower risk than the external-write case above:
+  nothing in this codebase auto-retries `POST .../documents` or
+  `POST .../meetings` today, unlike a Cloud Tasks-redelivered job or a
+  webhook. A real, scoped follow-up, not silently dropped.
+- The 72-hour staging soak, live OIDC round-trip, and the 20-way
+  *real-Firestore* concurrency test — all infrastructure-bound, named
+  above and in `docs/CURRENT_TASK.md`, not faked with a shorter or
+  fake substitute standing in for the real thing.
+- Full policy-driven replanning for all four triggers — three already
+  had a real, human-resolved path since Milestone 14; this milestone
+  adds the fourth (dead-letter) for goal-delegated jobs specifically,
+  reasoned through above, and does not build an autonomous re-plan
+  loop for any of the four.

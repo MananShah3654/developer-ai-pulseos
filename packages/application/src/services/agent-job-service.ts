@@ -1,6 +1,7 @@
 import { authorize } from '@pulseos/auth';
 import type { AgentJobRepository } from '@pulseos/database';
 import { type AgentJob, cancelAgentJob, resumeAgentJob, type TenantContext } from '@pulseos/domain';
+import type { QueueProvider } from '@pulseos/events';
 import { notFoundError } from '@pulseos/shared';
 
 import type { Clock, IdGenerator } from '../ports';
@@ -19,6 +20,8 @@ export interface AgentJobServiceDeps {
   readonly agentJobs: AgentJobRepository;
   readonly clock: Clock;
   readonly ids: IdGenerator;
+  /** Optional (§82, Milestone 21) — a wake-up hint only. The poll loop (`listEligibleForLease`) is the real delivery guarantee, since the job is always durably persisted before this is ever called; a missing or failing queue never strands a job. */
+  readonly queue?: QueueProvider;
 }
 
 export interface EnqueueAgentJobServiceInput {
@@ -30,15 +33,21 @@ export interface EnqueueAgentJobServiceInput {
   readonly scheduledAt?: Date;
 }
 
-/** Deduplicated by `idempotencyKey` — a repeated enqueue for the same real-world action returns the existing job rather than creating a second one. Not permission-gated beyond the caller already being authorized for whatever triggered it (a side effect of an already-authorized action, not a new entry point — same reasoning `raiseEscalation` uses). */
+/**
+ * Deduplicated by `idempotencyKey` — a repeated enqueue for the same
+ * real-world action returns the existing job rather than creating a
+ * second one, atomically (`createIfAbsentByIdempotencyKey`, §82,
+ * Milestone 21 — replaces a racy separate read-then-create). Not
+ * permission-gated beyond the caller already being authorized for
+ * whatever triggered it (a side effect of an already-authorized
+ * action, not a new entry point — same reasoning `raiseEscalation`
+ * uses).
+ */
 export async function enqueueAgentJobForContext(
   deps: AgentJobServiceDeps,
   ctx: TenantContext,
   input: EnqueueAgentJobServiceInput,
 ): Promise<AgentJob> {
-  const existing = await deps.agentJobs.findByIdempotencyKey(ctx, input.idempotencyKey);
-  if (existing !== null) return existing;
-
   const now = deps.clock.now();
   const job: AgentJob = {
     id: deps.ids.next('job'),
@@ -62,7 +71,19 @@ export async function enqueueAgentJobForContext(
     updatedAt: now,
   };
 
-  return deps.agentJobs.create(ctx, job);
+  const stored = await deps.agentJobs.createIfAbsentByIdempotencyKey(ctx, job);
+
+  // Only wake a worker for the job that actually got created here — a
+  // racing caller's already-stored job already had its own enqueue call.
+  if (stored.id === job.id && deps.queue !== undefined) {
+    await deps.queue.enqueue({
+      jobId: stored.id,
+      organizationId: stored.organizationId,
+      scheduledAt: stored.scheduledAt,
+    });
+  }
+
+  return stored;
 }
 
 export async function getAgentJob(deps: AgentJobServiceDeps, ctx: TenantContext, id: string): Promise<AgentJob> {

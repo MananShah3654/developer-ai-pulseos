@@ -28,21 +28,40 @@ export class CloudTasksQueueProvider implements QueueProvider {
 
   async enqueue(input: EnqueueJobInput): Promise<void> {
     const parent = this.client.queuePath(this.config.projectId, this.config.location, this.config.queue);
+    // Deterministic, derived from the job id (§82, Milestone 21) — a
+    // retried enqueue call for the same job (the caller's own retry, or
+    // a redelivered approval-resume) names the same task, so Cloud
+    // Tasks itself rejects the duplicate rather than creating a second
+    // push.
+    const name = this.client.taskPath(
+      this.config.projectId,
+      this.config.location,
+      this.config.queue,
+      `agentJob-${input.jobId}`,
+    );
 
-    await this.client.createTask({
-      parent,
-      task: {
-        httpRequest: {
-          httpMethod: 'POST',
-          url: this.config.workerUrl,
-          headers: { 'content-type': 'application/json' },
-          body: Buffer.from(
-            JSON.stringify({ jobId: input.jobId, organizationId: input.organizationId }),
-          ).toString('base64'),
-          oidcToken: { serviceAccountEmail: this.config.serviceAccountEmail },
+    try {
+      await this.client.createTask({
+        parent,
+        task: {
+          name,
+          httpRequest: {
+            httpMethod: 'POST',
+            url: this.config.workerUrl,
+            headers: { 'content-type': 'application/json' },
+            body: Buffer.from(
+              JSON.stringify({ jobId: input.jobId, organizationId: input.organizationId }),
+            ).toString('base64'),
+            oidcToken: { serviceAccountEmail: this.config.serviceAccountEmail },
+          },
+          scheduleTime: { seconds: Math.floor(input.scheduledAt.getTime() / 1000) },
         },
-        scheduleTime: { seconds: Math.floor(input.scheduledAt.getTime() / 1000) },
-      },
-    });
+      });
+    } catch (error) {
+      // ALREADY_EXISTS (gRPC code 6) means a prior call already created
+      // this exact task — idempotent delivery, not a failure.
+      const code = (error as { code?: number }).code;
+      if (code !== 6) throw error;
+    }
   }
 }

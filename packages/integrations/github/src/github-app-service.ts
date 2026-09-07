@@ -1,4 +1,4 @@
-import { externalProviderError, notFoundError, rateLimitedError } from '@pulseos/shared';
+import { AppError, conflictError, externalProviderError, notFoundError, rateLimitedError } from '@pulseos/shared';
 
 import { exchangeForInstallationToken } from './app-auth';
 import type {
@@ -203,16 +203,44 @@ export class GitHubAppService implements GitHubService {
     }));
   }
 
+  /**
+   * §82 (Milestone 21): GitHub itself already refuses a second open PR
+   * from the same branch (a real 422) — the same real-world uniqueness
+   * `MockGitHubService.createPullRequest` reproduces. Re-thrown here as
+   * the identical `conflictError` shape/code the mock uses, so a caller
+   * (`coding-run-executor.ts`) can treat "already exists" as idempotent
+   * success the same way regardless of which adapter is behind the
+   * `GitHubService` interface.
+   */
   async createPullRequest(input: CreatePullRequestInput): Promise<PullRequest> {
-    const raw = (await this.request(`/repos/${input.repositoryId}/pulls`, {
-      method: 'POST',
-      body: {
-        title: input.title,
-        body: input.body,
-        head: input.headBranch,
-        base: input.baseBranch,
-      },
-    })) as ApiPullRequest;
+    let raw: ApiPullRequest;
+
+    try {
+      raw = (await this.request(`/repos/${input.repositoryId}/pulls`, {
+        method: 'POST',
+        body: {
+          title: input.title,
+          body: input.body,
+          head: input.headBranch,
+          base: input.baseBranch,
+        },
+      })) as ApiPullRequest;
+    } catch (error) {
+      if (
+        error instanceof AppError &&
+        error.code === 'github.request_failed' &&
+        error.details?.['status'] === 422 &&
+        typeof error.details?.['body'] === 'string' &&
+        error.details['body'].includes('A pull request already exists')
+      ) {
+        throw conflictError(`A pull request already exists for branch "${input.headBranch}"`, {
+          code: 'github.pull_request_already_exists',
+          details: { headBranch: input.headBranch },
+          cause: error,
+        });
+      }
+      throw error;
+    }
 
     return toPullRequest(raw);
   }

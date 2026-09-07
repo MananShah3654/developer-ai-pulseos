@@ -494,6 +494,26 @@ async function executeJiraAction(
 ): Promise<unknown> {
   switch (payload.actionType) {
     case 'jira.createIssue': {
+      // §82 (Milestone 21): `executeApproval`'s own `executedAt` check
+      // (above) is the primary idempotency guard, but it is only
+      // persisted *after* this whole function returns — a crash between
+      // a successful `createIssue` and that write would leave
+      // `executedAt` still null, and a retry would create a second Jira
+      // issue. A `JiraIssueSnapshot` already existing for this work item
+      // means the real-world action already happened; reuse it instead
+      // of calling `createIssue` again. Scoped to `targetId !== null`
+      // (a create tied to a `WorkItem`) — a standalone create with no
+      // target has no existing record to check against.
+      if (approval.targetId !== null) {
+        const existingSnapshot = await deps.integrations.jiraIssueSnapshots.findByWorkItemId(
+          ctx,
+          approval.targetId,
+        );
+        if (existingSnapshot !== null) {
+          return { key: existingSnapshot.jiraKey, url: existingSnapshot.url };
+        }
+      }
+
       const createInput: JiraCreateIssueInput = {
         projectKey: payload.projectKey,
         issueType: payload.issueType as JiraIssueType,

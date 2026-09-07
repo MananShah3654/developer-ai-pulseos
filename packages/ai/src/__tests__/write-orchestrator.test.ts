@@ -13,7 +13,9 @@ import {
   InMemoryAgentJobRepository,
 } from '@pulseos/database';
 import {
+  approveApproval,
   connectIntegration,
+  createJiraIssueSnapshot,
   createJiraProjectMapping,
   type Role,
   type TenantContext,
@@ -188,6 +190,62 @@ describe('proposeJiraAction / decideApproval / executeApproval (Milestone 6)', (
     expect(executedAgain.executionResult).toEqual(approved.executionResult);
     expect(await deps.jira.searchIssues({ projectKey: 'DEMO' })).toHaveLength(1);
   });
+
+  it(
+    'closes the crash window between a successful Jira write and executedAt being persisted (§82, Milestone 21)',
+    async () => {
+      // executeApproval's own `executedAt !== null` guard is only durable
+      // *after* this whole function returns — it cannot protect against a
+      // crash between a real createIssue succeeding and that write landing.
+      // Simulating exactly that: a real JiraIssueSnapshot already exists
+      // for this work item, but the Approval itself was never marked
+      // executed.
+      const workItem = await createWorkItemForContext(deps, ownerCtx, {
+        projectId,
+        type: 'BUG',
+        title: 'Crash-window regression',
+      });
+
+      const proposal = await proposeJiraAction(deps, ownerCtx, {
+        projectId,
+        targetWorkItemId: workItem.id,
+        payload: {
+          actionType: 'jira.createIssue',
+          issueType: 'Bug',
+          summary: 'Crash-window regression',
+        },
+      });
+
+      await deps.integrations.jiraIssueSnapshots.create(
+        ownerCtx,
+        createJiraIssueSnapshot({
+          id: 'snap_precrash',
+          organizationId: ownerCtx.organizationId,
+          workItemId: workItem.id,
+          jiraIssueId: 'jira_1',
+          jiraKey: 'DEMO-999',
+          summary: 'Crash-window regression',
+          status: 'To Do',
+          url: 'https://mock-jira.local/browse/DEMO-999',
+          now: NOW,
+        }),
+      );
+
+      const approved = await deps.ai.approvals.update(
+        ownerCtx,
+        approveApproval(proposal.approval, ownerCtx.userId, deps.clock.now()),
+      );
+      // executedAt deliberately still null here — the crash-window state.
+      expect(approved.executedAt).toBeNull();
+
+      const executed = await executeApproval(deps, ownerCtx, approved.id);
+
+      expect(executed.executionResult).toEqual({ key: 'DEMO-999', url: 'https://mock-jira.local/browse/DEMO-999' });
+      // No new issue was created — the real Jira adapter was never called
+      // a second time for this work item.
+      expect(await deps.jira.searchIssues({ projectKey: 'DEMO' })).toHaveLength(0);
+    },
+  );
 
   it('proposes and executes an update and an assign against the mocked Jira adapter', async () => {
     const created = await deps.jira.createIssue({

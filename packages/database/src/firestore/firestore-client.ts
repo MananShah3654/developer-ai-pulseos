@@ -125,6 +125,8 @@ export const GOAL_COLLECTIONS = {
 /** Durable agent-job runtime collection (§76, Milestone 15). */
 export const AGENT_JOB_COLLECTIONS = {
   agentJobs: 'agentJobs',
+  /** Lock documents keyed `${organizationId}:${idempotencyKey}` (§82, Milestone 21) — the same slug-lock pattern `organizationSlugs` uses for uniqueness, applied to job idempotency keys. */
+  agentJobIdempotencyKeys: 'agentJobIdempotencyKeys',
 } as const;
 
 export const CODING_RUN_COLLECTIONS = {

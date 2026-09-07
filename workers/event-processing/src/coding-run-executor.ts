@@ -14,10 +14,16 @@ import {
   requestCodingRunApproval,
   transitionCodingRun,
 } from '@pulseos/domain';
-import { exchangeForInstallationToken, getGitHubService, revokeInstallationToken } from '@pulseos/integrations-github';
+import {
+  exchangeForInstallationToken,
+  getGitHubService,
+  revokeInstallationToken,
+} from '@pulseos/integrations-github';
+import type { PullRequest } from '@pulseos/integrations-github';
 import type { IntegrationAccount } from '@pulseos/domain';
 import { containsLikelySecret } from '@pulseos/integrations-coding-runtime';
 import type { CommandResult } from '@pulseos/integrations-coding-runtime';
+import { AppError } from '@pulseos/shared';
 
 import type { AgentJobExecutor, AgentJobRuntimeDeps, ExecutorOutcome } from './agent-job-runtime';
 
@@ -146,13 +152,36 @@ export const executeCodingAssignment: AgentJobExecutor = async (
     const isReal = isRealGitHubConnection(account, config);
     const github = getGitHubService(account, config);
 
-    const pr = await github.createPullRequest({
-      repositoryId: isReal ? repository.fullName : repository.id,
-      title,
-      body,
-      headBranch: codingRun.branchName,
-      baseBranch: codingRun.baseBranch,
-    });
+    const targetRepositoryId = isReal ? repository.fullName : repository.id;
+    const branchName = codingRun.branchName; // captured once — a `let`-narrowed reference inside the closure below can't see past reassignment
+
+    // §82 (Milestone 21): a resumed job that already opened this PR on a
+    // prior attempt — the worker crashed before this job's own
+    // `SUCCEEDED` status was durably persisted, so an orphaned-lease
+    // pickup re-ran this resume path — hits GitHub's own real branch
+    // uniqueness (a 422) rather than opening a second PR. That is
+    // success, not a failure: look the real PR back up by branch and
+    // continue, instead of retrying (and eventually dead-lettering) a
+    // job whose real-world action already happened.
+    let pr: PullRequest;
+    try {
+      pr = await github.createPullRequest({
+        repositoryId: targetRepositoryId,
+        title,
+        body,
+        headBranch: branchName,
+        baseBranch: codingRun.baseBranch,
+      });
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== 'github.pull_request_already_exists') throw error;
+
+      const existing = (await github.listPullRequests(targetRepositoryId)).find(
+        (candidate) => candidate.headRef === branchName,
+      );
+      if (existing === undefined) throw error;
+
+      pr = existing;
+    }
 
     const snapshot = createPullRequestSnapshot({
       id: deps.ids.next('pr'),

@@ -2,8 +2,8 @@
 
 **Agentic AI company execution platform** — connects work, people, meetings, documents, Jira, GitHub, and QA into one role-aware system, with every AI-proposed action gated behind human approval before it touches anything real.
 
-[![Milestones](https://img.shields.io/badge/milestones-0--11%20%26%2013--20%20complete-22c55e)](#where-that-plan-stands)
-[![Tests](https://img.shields.io/badge/tests-503%20passing-22c55e)](#verified-by-tests)
+[![Milestones](https://img.shields.io/badge/milestones-0--11%2C%2013--21%20complete-22c55e)](#where-that-plan-stands)
+[![Tests](https://img.shields.io/badge/tests-520%20passing-22c55e)](#verified-by-tests)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white)](https://nextjs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Firebase](https://img.shields.io/badge/Firebase-Auth%20%2B%20Firestore-FFCA28?logo=firebase&logoColor=white)](https://firebase.google.com)
@@ -35,9 +35,11 @@
 
 ## Status
 
-**Milestones 0–11 and 13–20 complete, Milestone 12 (Production Hardening) in progress.** Sign up, create an org, create projects and work items, move them through a server-enforced workflow. Owner/Manager get a Command Center with deterministic risk, real GitHub delivery signals, commitment risk, and an AI narration layer that only explains real facts. Developer gets a Focus Cockpit with an explainable ranking; QA gets a workspace with five status-based views and requirement/evidence/PR context per task. Ask the AI a grounded question, or upload a document or a meeting recording — either produces evidence-linked proposals a manager approves before anything real is created, the same approval path Jira writes, GitHub correlation, and QA bug reports all use. The platform's core demo scenario — meeting → bug proposal → approval → Jira issue → developer's #1 focus — runs end to end as one test.
+**Milestones 0–11, 13–21 complete, Milestone 12 (Production Hardening) in progress.** Sign up, create an org, create projects and work items, move them through a server-enforced workflow. Owner/Manager get a Command Center with deterministic risk, real GitHub delivery signals, commitment risk, and an AI narration layer that only explains real facts. Developer gets a Focus Cockpit with an explainable ranking; QA gets a workspace with five status-based views and requirement/evidence/PR context per task. Ask the AI a grounded question, or upload a document or a meeting recording — either produces evidence-linked proposals a manager approves before anything real is created, the same approval path Jira writes, GitHub correlation, and QA bug reports all use. The platform's core demo scenario — meeting → bug proposal → approval → Jira issue → developer's #1 focus — runs end to end as one test.
 
 Milestones 13-20 layer a governed **AI workforce** on top of that MVP: agent/skill definitions, goal delegation, a durable execution runtime, a sandboxed coding agent, a work-provenance graph, knowledge/communication connectors, a full workforce UI, and production governance (a 42-scenario evaluation harness wired into CI, per-organization budgets, expanded rate limiting, operational runbooks). See the milestone table and [What works today](#what-works-today) below for the full, per-milestone technical breakdown.
+
+Milestone 21 opens a new, separate arc — [`docs/milestones/PulseOS_10_of_10_Execution_Plan.md`](docs/milestones/PulseOS_10_of_10_Execution_Plan.md) (Milestones 21-26) — aimed at production-grade agent reliability, a calmer one-surface product experience, a distinctive visual identity, and real YC evidence. Milestone 21 (Production Agent Runtime Closure) closes real concurrency, delivery, and idempotency gaps in the durable runtime first: atomic job leasing and enqueue (closing two genuine race conditions), a paused AI employee's queued work actually stops, a dead-lettered goal-delegated job raises a real escalation, Cloud Tasks OIDC verification alongside the existing shared-secret path, and both GitHub PR creation and Jira issue creation now recover from a crash between a successful write and recording it — instead of retrying an already-succeeded action into a dead letter.
 
 No real Jira, GitHub App, Anthropic, or transcription credentials are configured in this environment, so labelled mock adapters run in their place — real code behind each (transcription is the one exception: no vendor was ever named to build a real adapter for). No Java runtime is installed here either, so no milestone has ever run against the Firebase emulators or been clicked through by a signed-in user in a browser. See [Known gaps](#known-gaps), [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md), and [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) for the complete, current picture.
 
@@ -125,6 +127,23 @@ verification evidence, not a hand-checked box list. See
 [docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) and
 [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) for the
 complete picture, including what's still genuinely open.
+
+Milestone 21 (Production Agent Runtime Closure) opens a new, separate
+arc beyond the 13-20 AI-workforce one — the first of Milestones 21-26
+in [`docs/milestones/PulseOS_10_of_10_Execution_Plan.md`](docs/milestones/PulseOS_10_of_10_Execution_Plan.md).
+It closes real concurrency, delivery, and idempotency gaps the durable
+runtime always had: atomic job leasing and atomic idempotent enqueue
+(both were previously a peek-then-separately-write, a real race two
+concurrent workers could actually hit), a paused AI employee's
+already-queued job now actually stops, a goal-delegated job that
+exhausts every retry raises a real escalation instead of failing
+silently, Cloud Tasks pushes can now be verified with real OIDC
+alongside the existing shared-secret path, and both GitHub PR creation
+and Jira issue creation now recognize their own prior success after a
+crash instead of retrying it into a dead letter. See
+[docs/CURRENT_TASK.md](docs/CURRENT_TASK.md) for what's still
+infrastructure-bound (a live OIDC round-trip, a 72-hour soak) versus
+genuinely closed.
 
 </details>
 
@@ -229,6 +248,7 @@ risk explained from real signals.
 | [18 — Knowledge & Comms Connectors](docs/milestones/milestone-18-knowledge-communication-connectors.md) | Confluence/Slack/Teams/Loom/Outlook/Gmail  | ✅ Complete    |
 | [19 — AI Workforce Workspace](docs/milestones/milestone-19-ai-workforce-workspace.md)         | Full Hire/AI COO/assignment UX                      | ✅ Complete    |
 | [20 — Evaluation & Governance](docs/milestones/milestone-20-evaluation-production-governance.md) | Observability, evals, budgets, production readiness | ✅ Complete    |
+| [21 — Production Agent Runtime Closure](docs/milestones/PulseOS_10_of_10_Execution_Plan.md) | Atomic leasing/enqueue, pause, dead-letter escalation, OIDC, write idempotency | ✅ Complete    |
 
 The full §4 chain — evidence → decision → work → code → QA → outcome — runs
 end to end for the human-driven MVP (Milestones 0-11). Milestones 12-20 are a
@@ -244,7 +264,7 @@ Current state and carried-forward gaps are tracked in
 
 ### What works today
 
-Twelve MVP milestones (0-11 complete, 12 in progress) plus eight AI-workforce milestones (13-20, all complete) — expand any milestone below for the full technical write-up.
+Twelve MVP milestones (0-11 complete, 12 in progress), eight AI-workforce milestones (13-20, all complete), and the first milestone of a new 21-26 arc (21, complete) — expand any milestone below for the full technical write-up.
 
 <details>
 <summary><strong>Identity and tenancy (Milestone 1 — complete)</strong></summary>
@@ -901,9 +921,61 @@ Twelve MVP milestones (0-11 complete, 12 in progress) plus eight AI-workforce mi
 
 </details>
 
+<details>
+<summary><strong>Production Agent Runtime Closure (Milestone 21 — complete)</strong></summary>
+
+- The first milestone of a new, separate arc
+  ([`docs/milestones/PulseOS_10_of_10_Execution_Plan.md`](docs/milestones/PulseOS_10_of_10_Execution_Plan.md),
+  Milestones 21-26) — closes real concurrency, delivery, and
+  idempotency gaps in the durable runtime (Milestone 15) before any
+  further product/visual work, per the plan's own sequencing
+  rationale: visual polish cannot compensate for an unreliable demo.
+- **Atomic leasing**: `AgentJobRepository.tryLease` replaces a real
+  race — two workers could both pass a peek-then-check before either
+  wrote, letting the second `update` silently clobber the first.
+  In-memory: a single synchronous critical section, genuinely atomic
+  under Node's event loop (no `await` inside it). Firestore: a real
+  `runTransaction`, the same primitive the `organizationSlugs`
+  slug-lock already uses. Proven by a 20-concurrent-worker race test —
+  the job's real side effect runs exactly once.
+- **Atomic idempotent enqueue**: the same fix, one layer up
+  (`createIfAbsentByIdempotencyKey`) — a concurrent double-enqueue for
+  one real-world event now produces exactly one stored job.
+- **Pause actually stops work**: a paused AI employee's already-queued
+  job now stays queued — previously pausing only blocked *new*
+  assignment creation.
+- **Automatic dead-letter escalation**, scoped honestly: a
+  goal-delegated job that exhausts every retry raises a real,
+  human-resolved `Escalation` — the same entity Milestone 14 built,
+  now also reachable from a runtime failure, not just a planning-time
+  one. Deliberately does not cover standalone (non-goal) coding
+  assignments yet — a named, real gap, not a silent one.
+- **Cloud Tasks OIDC verification**, real code: the worker webhook
+  requires a real Google-signed token when configured, falling back to
+  the original shared-secret check otherwise — a distinct path, not a
+  weaker production default.
+- **External-write idempotency**: GitHub PR creation now recovers from
+  GitHub's own "already exists" conflict instead of retrying an
+  already-succeeded action into a dead letter; Jira issue creation
+  closes the crash window between a successful write and recording it.
+- Explicitly not built this pass: meeting/document upload idempotency
+  (lower risk, nothing auto-retries those uploads today), a live OIDC
+  round-trip against real Cloud Tasks, a 72-hour staging soak, and
+  full policy-driven replanning beyond the dead-letter case — all
+  infrastructure-bound or reasoned through in architecture §82, not
+  silently skipped.
+- Tests: 17 new across `agent-job-runtime.test.ts`,
+  `agent-job-service.test.ts` (new), `verify-cloud-tasks-oidc.test.ts`
+  (new), `cloud-tasks-queue-provider.test.ts` (new),
+  `coding-run-executor-pr-idempotency.test.ts` (new), and
+  `write-orchestrator.test.ts` — 520 total, up from 503.
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
+</details>
+
 ### Verified by tests
 
-503 passing tests (10 skip without the Firestore emulator), including three
+520 passing tests (10 skip without the Firestore emulator), including three
 suites written as attacks rather than features, plus an end-to-end test of
 the platform's core demo scenario (meeting → bug proposal → approval → Jira
 issue → developer's #1 focus):

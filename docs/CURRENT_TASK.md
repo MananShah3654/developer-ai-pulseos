@@ -4,31 +4,30 @@
 
 Milestone 12 — Production Hardening (in progress; real open items, see
 "Known gaps carried forward"), Milestones 13-20 (the second "AI
-workforce" arc: AI Workforce Foundation, AI COO Goal Planning and
-Delegation, Durable Agent Runtime, Coding Agent Execution and Pull
-Request Delivery, Unified Work Graph, Knowledge and Communication
-Connectors, AI Workforce Workspace, Evaluation/Observability/Budgets/
-Production Governance) — all eight **complete** as of this session,
-worked through continuously, one milestone at a time, per explicit user
-instruction not to pause between them.
+workforce" arc, all eight **complete**), and now Milestone 21 —
+Production Agent Runtime Closure (in progress), the first milestone of
+a third, separate arc: `docs/milestones/PulseOS_10_of_10_Execution_Plan.md`
+(Milestones 21-26), aimed at raising agent execution reliability,
+product experience, visual differentiation, and YC product readiness
+from "strong prototype" to production-grade. Architecture §82 records
+this arc's own real scope, distinct from §73-81's 13-20 arc.
 
 ## Goal
 
 Milestone 12 still open (see gaps). Milestones 13-20 all complete. See
 `docs/milestones/milestone-12-production-hardening.md`,
-`milestone-13-ai-workforce-foundation.md`,
-`milestone-14-ai-coo-lanning-delegation.md`,
-`milestone-15-durable-agent-runtime.md`,
-`milestone-16-coding-agent-execution.md`,
-`milestone-17-unified-work-graph.md`,
-`milestone-18-knowledge-communication-connectors.md`,
-`milestone-19-ai-workforce-workspace.md`, and
-`milestone-20-evaluation-production-governance.md`. Milestones 13-20
-were a second arc layered on top of the 0-12 MVP — see the milestone
-table in `README.md` for the full list and dependency order. Built one
-at a time (architecture §73); the arc is now closed. See
-`docs/PRODUCTION_READINESS.md` for the cross-cutting readiness synthesis
-this final milestone produced.
+`milestone-13-ai-workforce-foundation.md` through
+`milestone-20-evaluation-production-governance.md` for that arc (see
+the milestone table in `README.md`), and
+`docs/milestones/PulseOS_10_of_10_Execution_Plan.md` for the new
+21-26 arc now underway. Milestone 21 (Production Agent Runtime
+Closure) closes real concurrency, delivery, and idempotency gaps in
+the durable runtime (§76, Milestone 15) before Milestones 23-26's
+product/visual/customer-validation work begins — the plan's own stated
+sequencing rationale ("visual polish cannot compensate for an
+unreliable demo"). See `docs/PRODUCTION_READINESS.md` for the 13-20
+arc's cross-cutting readiness synthesis (predates this new arc; not
+yet updated for Milestone 21 — see "Next").
 
 ## Already Done
 
@@ -1001,6 +1000,125 @@ Not yet done for Milestone 20:
 - Not clicked through in a signed-in browser session (same
   pre-existing Java/emulator gap, gap #2).
 
+Milestone 21 — Production Agent Runtime Closure, work done this
+session (the first milestone of the new 21-26 arc,
+`docs/milestones/PulseOS_10_of_10_Execution_Plan.md`):
+
+- Architecture design added first (§82, appended after §81). Names
+  which of the plan's own acceptance criteria this environment can
+  actually prove (an in-memory concurrency test exploiting Node's real
+  event-loop semantics) versus which need infrastructure this
+  environment has never had (a 72-hour staging soak, a live OIDC
+  round-trip, a real-Firestore 20-way race) — the latter named as
+  still-open, not faked.
+- **Atomic leasing**: `AgentJobRepository.tryLease` replaces the old
+  peek-then-separately-`update` leasing (`runWorkerOnce` in
+  `workers/event-processing/src/agent-job-runtime.ts`) — a real
+  concurrency bug where two workers racing could both pass the peek
+  before either wrote, letting the second `update` silently clobber
+  the first. In-memory: a single synchronous critical section (no
+  `await` inside it — genuinely atomic under Node's event loop, not a
+  simulated guarantee). Firestore: a real `runTransaction`, the same
+  primitive `organizationSlugs` already uses for slug uniqueness.
+  Proven by a 20-concurrent-worker race test asserting the job's real
+  side effect (its executor) ran exactly once.
+- **Atomic idempotent enqueue**: `AgentJobRepository.
+  createIfAbsentByIdempotencyKey` replaces the old
+  `findByIdempotencyKey` + `create` two-step in
+  `enqueueAgentJobForContext` (`packages/application/src/services/agent-job-service.ts`)
+  — the same race, one layer up. Firestore: a new
+  `agentJobIdempotencyKeys` lock-document collection, same pattern as
+  above.
+- **Pause prevents leasing**: `runWorkerOnce` now checks the assigned
+  `AgentDefinition`'s status (`isEmployeeAvailableToLease`) before
+  leasing — a `PAUSED` employee's already-queued job now stays queued,
+  closing the gap where pausing only ever blocked *new* assignment
+  creation (`coding-orchestrator.ts`), never an already-queued job.
+  Already-`RUNNING` work is not interrupted mid-flight.
+- **Automatic dead-letter escalation**, scoped honestly: when a job
+  exhausts every retry, `runWorkerOnce` now calls the existing
+  `raiseEscalation` (§75, unchanged, no new permission) whenever the
+  job's `correlationId` resolves to a real `Goal` — exactly the
+  `plannedTask.execute` (goal-delegated) case. Deliberately does not
+  cover `codingAssignment.execute` jobs (`correlationId` is a
+  `WorkItem` id, not a goal — `Escalation` requires a real `goalId`) —
+  a real, named gap, not silent; the `CodingRun`'s own terminal status
+  already surfaces there instead (§80's Workforce/QA activity panels).
+  "Policy-driven replanning" beyond this is deliberately not built —
+  the plan's other three triggers (employee/skill unavailable, budget
+  exhausted) already raise a human-resolved `Escalation` at *planning*
+  time (Milestone 14); an autonomous system-driven re-plan would be
+  the first place in this codebase where consequential work gets
+  re-assigned with no human checkpoint, which this codebase's whole
+  approach argues against by default (§22).
+- **Queue wiring, still a local no-op by design**: `enqueueAgentJobForContext`
+  gained an optional `queue?: QueueProvider` dependency and calls
+  `queue.enqueue(...)` once, right after the job is durably persisted.
+  No separate "outbox" record was built — the job document already is
+  the outbox record, since persistence always completes before the
+  queue call, and the existing poll-based `listEligibleForLease` scan
+  finds a `QUEUED` job regardless of whether any push was ever
+  delivered. `CloudTasksQueueProvider.enqueue` gained a deterministic
+  task name derived from the job id and treats `ALREADY_EXISTS` as
+  successful idempotent delivery. `InProcessQueueProvider` (this
+  environment) stays an intentional no-op — no separate worker process
+  exists here to wake.
+- **OIDC verification, real code, unverified live**: `packages/events`
+  gained `verifyCloudTasksOidcToken` (`google-auth-library`'s
+  `OAuth2Client`, added as an explicit dependency — the same
+  correctness fix Milestone 20 already made once for
+  `@pulseos/integrations-coding-runtime`). The worker route
+  (`POST /api/workers/agent-jobs`) requires it whenever
+  `CLOUD_TASKS_SERVICE_ACCOUNT_EMAIL` is configured; unset (this
+  environment, any local run) falls back to the original shared-secret
+  `timingSafeEqual` check — a distinct code path, not a weaker default
+  silently applied in production.
+- **External-write idempotency**: `GitHubAppService.createPullRequest`
+  now recognizes GitHub's own real "pull request already exists"
+  conflict (a 422) and re-throws it in the same shape
+  `MockGitHubService` already used, so `coding-run-executor.ts` can
+  treat it as idempotent success (look the PR back up via
+  `listPullRequests`, keyed by branch) instead of retrying a job whose
+  real-world action already happened into a dead letter.
+  `executeJiraAction`'s `jira.createIssue` case now checks for an
+  existing `JiraIssueSnapshot` for the target work item *before*
+  calling `createIssue` — closing the crash window between a
+  successful Jira write and `Approval.executedAt` being durably
+  recorded (the pre-existing `executedAt` guard only protects *after*
+  that write lands).
+- Tests: `agent-job-runtime.test.ts` gained 3 (goal-scoped
+  dead-letter escalation, no escalation for a non-goal correlationId,
+  paused-employee leasing block, 20-way concurrent-leasing race — 4
+  new, one folded into the existing dead-letter test as an added
+  assertion), `agent-job-service.test.ts` (new file, 3 — atomic
+  enqueue race, queue wake-up called once, queue optional),
+  `verify-cloud-tasks-oidc.test.ts` (new, 5 — valid, library-rejected,
+  wrong service account, unverified email, empty payload),
+  `cloud-tasks-queue-provider.test.ts` (new, 4 — deterministic naming,
+  same name on retry, `ALREADY_EXISTS` treated as success, a real
+  failure still throws), `coding-run-executor-pr-idempotency.test.ts`
+  (new, 1 — the GitHub recovery path, `getGitHubService` mocked since
+  the real in-memory mock adapter is constructed fresh per call and so
+  cannot itself simulate a real GitHub API's cross-call memory),
+  `write-orchestrator.test.ts` (1 new — the Jira crash-window case).
+  17 new tests (520 total, up from 503).
+- Full-repo `lint`/`typecheck`/`test`/`build` all pass.
+
+Not yet done for Milestone 21:
+
+- Meeting/document upload idempotency (gap #11, still open) — lower
+  risk than the external-write case above since nothing in this
+  codebase auto-retries those uploads today; a real, scoped follow-up.
+- The 72-hour staging soak, a live OIDC round-trip against a real
+  Cloud Tasks push, and a 20-way concurrency test against a *real*
+  Firestore emulator (this one ran against `InMemoryAgentJobRepository`
+  instead, a real but different proof — see §82) — all
+  infrastructure-bound (no Java runtime, no GCP credentials).
+- Full policy-driven replanning for all four triggers — reasoned
+  through above; only the fourth (dead-letter) was added this pass.
+- `docs/PRODUCTION_READINESS.md` has not been updated for this
+  milestone yet — it still reflects the 13-20 arc's state.
+
 ## Do Not Touch
 
 - Production deployment (Milestone 12) — requires explicit human
@@ -1035,21 +1153,46 @@ Not yet done for Milestone 20:
   Teams/Loom/Outlook/Gmail sending (see the three items above) remain
   untouched by Milestone 20 as well — this milestone added governance
   *around* the existing write surface, not a new write capability.
+- `AgentJobRepository`'s port interface (Milestone 21) — gained
+  `createIfAbsentByIdempotencyKey`/`tryLease`; both real implementations
+  (`InMemoryAgentJobRepository`, `FirestoreAgentJobRepository`) were
+  updated deliberately. Any future third implementation must provide
+  both with the same atomicity guarantee described in their doc
+  comments — a partial implementation (e.g. delegating `tryLease` back
+  to a plain read-then-write) would silently reopen the exact race
+  this milestone closed.
+- `runWorkerOnce`'s leasing shape (Milestone 21) — the peek
+  (`listEligibleForLease`) still happens first, for the budget/pause
+  checks to run cheaply before ever taking a lease; only the final
+  lease write moved to the atomic `tryLease` call. Do not "simplify"
+  this back to a single call without keeping that ordering — the peek
+  is allowed to be stale (checked again inside `tryLease`), but the
+  cheap-checks-before-lease shape is deliberate, not incidental.
+- Milestone 21 added no new permission and no new write capability —
+  every fix this milestone made closes a *reliability* gap in an
+  already-existing, already-approved write path (job leasing, job
+  creation, PR creation, Jira issue creation), never a new one.
 
 ## Next
 
-The 13-20 AI-workforce arc is now complete — all eight milestones
-built, tested, and documented. Still open, carried forward from
-earlier milestones (see "Known gaps carried forward" for the full,
-current list): Milestone 12's full §58 E2E/CI-automation confirmation
-and the `generateStructured` token-usage gap (blocking real cost-based
-budgets); a route-level tenant-isolation suite for Milestones
-13-20's routes; a jsdom/React Testing Library harness for real
-component/accessibility tests (Milestone 19's own named gap); CI
-validation against `dev` rather than only `main`; and everything named
-in `docs/PRODUCTION_READINESS.md`'s per-dimension synthesis. No further
-milestone work is instructed beyond this point — next steps depend on
-user direction after reviewing the pushed result.
+The 13-20 AI-workforce arc is complete. Milestone 21 (Production Agent
+Runtime Closure) is also complete — see its own "Implement Now"
+write-up above and architecture §82 for the real scope and cuts.
+Milestone 22 (Runtime Truth, Cost and Operational Proof) is next in
+the new 21-26 arc
+(`docs/milestones/PulseOS_10_of_10_Execution_Plan.md`): wiring
+`FallbackAIModelProvider` into the real production composition root,
+real per-call usage/cost accounting (the `generateStructured`
+token-usage gap this codebase has carried since Milestone 12),
+structured observability (correlation chain, metrics, traces), and
+real-model evaluation datasets beyond the deterministic policy tests
+Milestone 20 already built. Separately, still open: Milestone 12's
+full §58 E2E/CI-automation confirmation; a route-level
+tenant-isolation suite for Milestones 13-21's routes; a jsdom/React
+Testing Library harness for real component/accessibility tests
+(Milestone 19's own named gap); CI validation against `dev` rather
+than only `main`; and Milestone 21's own two named gaps (meeting/
+document upload idempotency, full policy-driven replanning).
 
 ---
 
@@ -1221,6 +1364,31 @@ These are real and should be closed before any deployment:
 27. **No dedicated route-level tenant-isolation suite for Milestone
     20's two new routes** (`.../budget`, `.../goals/[goalId]/trace`) —
     same gap noted for Milestones 13-19.
+28. **The atomic-leasing/idempotent-enqueue concurrency proof (Milestone
+    21) ran against `InMemoryAgentJobRepository`, not a real Firestore
+    emulator** — a genuinely real proof (Node's event loop only
+    interleaves at `await` boundaries, so a no-`await` critical section
+    provably cannot race, the same reason the *old* code provably
+    could), but not the "20 racing lease attempts" against real
+    Firestore the milestone's own acceptance criteria describe. Blocked
+    on gap #2 (no Java runtime for the emulator).
+29. **No live OIDC round-trip against a real Cloud Tasks push exists**
+    (Milestone 21) — `verifyCloudTasksOidcToken` is real code, tested
+    against a mocked `google-auth-library`, but has never verified an
+    actual Google-signed token, since no GCP credentials are configured
+    here (same category as gap #13, `CloudTasksQueueProvider` itself).
+30. **Dead-letter escalation covers goal-delegated jobs only**
+    (Milestone 21, §82's own reasoning) — a dead-lettered
+    `codingAssignment.execute` job (correlated to a `WorkItem`, not a
+    `Goal`) surfaces via the `CodingRun`'s own terminal status, not a
+    formal `Escalation`. Closing this needs a real schema decision
+    (a `WorkItem`-scoped escalation shape, or relaxing
+    `Escalation.goalId`), not a safe incidental change.
+31. **Meeting/document upload idempotency remains open** (gap #11,
+    reconfirmed unchanged by Milestone 21) — lower risk than the
+    external-write idempotency Milestone 21 did close (Jira/GitHub),
+    since nothing in this codebase auto-retries those two upload
+    routes today.
 
 Milestones 1 and 2 changed authentication, authorization and multi-tenancy;
 Milestone 6 added OAuth and a real external write path; Milestone 7 added a
@@ -1239,7 +1407,12 @@ given this session. Milestone 20 added no new permission — `traceGoal`
 reuses `goal.read`, the budget endpoints reuse `organization.read`/
 `organization.manage` — and its rate-limit changes only add enforcement
 to two already-existing routes (`POST /api/auth/session`, `POST
-/api/webhooks/github`), not a new attack surface. Milestone 12's security
-work overall is itself the security gate the milestone file describes,
-and should get a final human look before being treated as fully closed
-out.
+/api/webhooks/github`), not a new attack surface. Milestone 21 added no
+new permission either — every write path it touched already existed and
+was already approved; the one auth-relevant change is the worker route
+(`POST /api/workers/agent-jobs`) gaining a second, stronger verification
+path (real OIDC) alongside its original shared-secret check, selected by
+whether `CLOUD_TASKS_SERVICE_ACCOUNT_EMAIL` is configured — not a new
+route, not a weaker one. Milestone 12's security work overall is itself
+the security gate the milestone file describes, and should get a final
+human look before being treated as fully closed out.

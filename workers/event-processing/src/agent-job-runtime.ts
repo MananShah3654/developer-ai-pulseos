@@ -1,4 +1,4 @@
-import type { Clock, IdGenerator } from '@pulseos/application';
+import { type Clock, type IdGenerator, raiseEscalation } from '@pulseos/application';
 import type {
   AgentJobRepository,
   AgentRepositories,
@@ -17,7 +17,6 @@ import {
   failAgentJobAttempt,
   isEligibleToLease,
   isOrganizationBudgetExceeded,
-  leaseAgentJob,
   recordAgentJobCheckpoint,
   succeedAgentJob,
   type TenantContext,
@@ -124,6 +123,53 @@ async function isWithinOrganizationBudget(deps: AgentJobRuntimeDeps, ctx: Tenant
 }
 
 /**
+ * A paused (or retired, or already-deleted) `AgentDefinition` blocks the
+ * *next* lease (§82, Milestone 21) — an already-`RUNNING` job already
+ * past this check is not interrupted mid-flight; pausing stops new
+ * work, not in-flight work. Assignment creation already refuses a
+ * paused employee (`coding-orchestrator.ts`'s activation check); this
+ * closes the matching gap on the runtime side, which previously only
+ * checked budget before leasing.
+ */
+async function isEmployeeAvailableToLease(
+  deps: AgentJobRuntimeDeps,
+  ctx: TenantContext,
+  agentDefinitionId: string,
+): Promise<boolean> {
+  const definition = await deps.agents.agentDefinitions.findById(ctx, agentDefinitionId);
+  return definition?.status === 'ACTIVE';
+}
+
+/**
+ * Raises a real, human-resolved `Escalation` when a job exhausts every
+ * retry and its `correlationId` resolves to a real `Goal` (§75/§82,
+ * Milestone 21) — scoped to goal-delegated jobs only; see §82's own
+ * write-up for why a `WorkItem`-correlated job (e.g. a standalone
+ * coding assignment) is not covered here. A no-op for a job that is
+ * not `DEAD_LETTERED`, or whose `correlationId` is not a real goal.
+ */
+async function escalateIfDeadLettered(
+  deps: AgentJobRuntimeDeps,
+  ctx: TenantContext,
+  job: AgentJob,
+): Promise<void> {
+  if (job.status !== 'DEAD_LETTERED') return;
+
+  const goal = await deps.goals.goals.findById(ctx, job.correlationId);
+  if (goal === null) return;
+
+  const plannedTaskId = typeof job.payload['plannedTaskId'] === 'string' ? job.payload['plannedTaskId'] : null;
+
+  await raiseEscalation(
+    deps,
+    ctx,
+    goal.id,
+    `Job ${job.id} (${job.jobType}) exhausted all ${job.maxAttempts} attempt(s): ${job.errorMessage ?? 'unknown error'}`,
+    plannedTaskId,
+  );
+}
+
+/**
  * Leases and runs at most one eligible job. Call this repeatedly (a poll
  * loop, or once per Cloud Tasks push) — it returns `null` when nothing is
  * eligible rather than blocking.
@@ -144,12 +190,24 @@ export async function runWorkerOnce(
   }
 
   const agentDefinitionId = candidate.payload['agentDefinitionId'];
-  if (typeof agentDefinitionId === 'string' && !(await isWithinDailyBudget(deps, ctx, agentDefinitionId, now))) {
-    return null; // stays QUEUED — tried again on a future poll, once budget frees up
+  if (typeof agentDefinitionId === 'string') {
+    if (!(await isWithinDailyBudget(deps, ctx, agentDefinitionId, now))) {
+      return null; // stays QUEUED — tried again on a future poll, once budget frees up
+    }
+    if (!(await isEmployeeAvailableToLease(deps, ctx, agentDefinitionId))) {
+      return null; // stays QUEUED — tried again once the employee is un-paused
+    }
   }
 
-  let current = leaseAgentJob(candidate, deps.ids.next('attempt'), workerId, LEASE_DURATION_MS, now);
-  current = await deps.agentJobs.update(ctx, current);
+  // Atomically re-verifies eligibility against the job's *current* stored
+  // state and writes the lease in one step (§82, Milestone 21) — the
+  // peeked `candidate` above may already be stale by the time every
+  // check above finishes, so this is the actual race-closing write, not
+  // the peek.
+  const leased = await deps.agentJobs.tryLease(candidate.id, now, workerId, LEASE_DURATION_MS, deps.ids.next('attempt'));
+  if (leased === null) return null; // another worker won the race, or the lease expired again
+
+  let current = leased;
 
   const executor = executors[current.jobType];
   if (executor === undefined) {
@@ -159,7 +217,9 @@ export async function runWorkerOnce(
       false,
       deps.clock.now(),
     );
-    return deps.agentJobs.update(ctx, current);
+    current = await deps.agentJobs.update(ctx, current);
+    await escalateIfDeadLettered(deps, ctx, current);
+    return current;
   }
 
   const checkpoint: AgentJobExecutorContext['checkpoint'] = async (label, data, opts) => {
@@ -183,5 +243,7 @@ export async function runWorkerOnce(
     current = failAgentJobAttempt(current, AppError.from(error).message, true, deps.clock.now());
   }
 
-  return deps.agentJobs.update(ctx, current);
+  current = await deps.agentJobs.update(ctx, current);
+  await escalateIfDeadLettered(deps, ctx, current);
+  return current;
 }
